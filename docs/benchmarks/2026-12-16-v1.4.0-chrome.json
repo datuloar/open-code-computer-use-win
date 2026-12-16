@@ -1,0 +1,23 @@
+{
+  "version": "1.4.0",
+  "sourceSha256": "5020b3bcea99d306348a8c19b7d1fb0c0dddb5bea5fcb3eca71a4189aba81824",
+  "app": "chrome",
+  "status": "passed",
+  "checks": [
+    "reject an active tab and a different origin before control starts",
+    "append and verify Unicode in an existing tab with an HttpOnly test session after countdown",
+    "block clipboard commands, password and code access, external links, navigation and screenshots",
+    "return to the tab to revoke access and reject a stale session",
+    "revoke during countdown before the first page read",
+    "selenium.dev web form edit, verify and restore without submission or tab activation",
+    "the-internet.herokuapp.com toggle, verify and restore in a second inactive site",
+    "explicit cleanup leaves no test profile or active indicator",
+    "foreground window and clipboard sequence remain stable"
+  ],
+  "browserVersion": "Chrome/159.0.8154.59",
+  "monitor": {
+    "clipboardChanges": 0,
+    "samples": 1848,
+    "foregroundChanges": 0
+  }
+}

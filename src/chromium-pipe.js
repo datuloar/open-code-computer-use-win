@@ -24,14 +24,18 @@ export class ChromiumPipe {
     this.buffer = '';
   }
 
+  launchOptions() {
+    return ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + this.profile,
+      '--disable-background-networking', '--disable-background-mode', '--no-first-run', '--no-default-browser-check',
+      '--disable-extensions', '--disable-sync', '--disable-default-apps', '--disable-notifications',
+      '--disable-session-crashed-bubble', '--mute-audio', '--window-size=1280,800', 'about:blank'];
+  }
+
   async start(name) {
     const executable = browserPath(name);
     this.base = realpathSync(tmpdir());
     this.profile = mkdtempSync(join(this.base, 'opencode-cu-web-'));
-    const child = spawn(executable, ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + this.profile,
-      '--disable-background-networking', '--disable-background-mode', '--no-first-run', '--no-default-browser-check',
-      '--disable-extensions', '--disable-sync', '--disable-default-apps', '--disable-notifications',
-      '--disable-session-crashed-bubble', '--mute-audio', '--window-size=1280,800', 'about:blank'],
+    const child = spawn(executable, this.launchOptions(),
     { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
     this.child = child;
     this.exited = new Promise((resolve) => {

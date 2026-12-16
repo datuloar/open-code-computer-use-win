@@ -10,6 +10,8 @@
 
 ## Runtime
 
+- [Signed-in Chrome and Edge tabs](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#share-a-signed-in-tab) require install-tabs.ps1 and an explicit extension click. After the user switches tabs, call computer_background with action chrome_tab or edge_tab and the HTTPS origin as url. Use full refs. Never collect cookies, credentials or private document URLs. Stop leaves the tab open.
+
 - [Isolated web tasks](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#isolated-chrome-and-edge): use computer_background with action edge or chrome and url. This starts a temporary headless browser, with clipboard access and downloads denied. Stop ends the session.
 
 - [OpenCode skill](https://github.com/datuloar/open-code-computer-use-win/blob/main/opencode/SKILL.md): opencode-computer-use, MCP server computer, native plugin opencode/plugin.js.

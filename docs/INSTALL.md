@@ -36,6 +36,33 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1
 The execution policy option applies to that PowerShell process. It does not change the machine's
 stored execution policy. Close and restart OpenCode after installation.
 
+## Add or remove shared tabs
+
+Both installer modes support the optional [Chrome and Edge extension](../README.md#use-a-signed-in-tab).
+Run `install-tabs.ps1` only for a user who wants to share existing tabs. It registers
+`win.opencode.computer_use` under the current user's Chrome and Edge NativeMessagingHosts
+keys. The host manifest lives under `%LOCALAPPDATA%\OpenCodeCU\SharedTabs`.
+It allows this extension ID only. No administrator account is required.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-tabs.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-tabs.ps1 -Check
+```
+
+Install the unpacked `src\extension` folder separately in each browser. Keep the installation
+in place. After an update run the two commands again, use **Reload** on the extension card
+in each browser and restart OpenCode. The check confirms Windows registration only.
+If the extension shows **!**, verify that Node.js is on PATH and restart the browser after
+changing PATH. Managed browsers may restrict unpacked extensions. Respect those settings.
+
+To remove tab support, stop sharing, remove the extension in both browsers, then run
+the following from the registered folder before deleting it. The main OpenCode uninstall
+leaves this separate host registration in place.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-tabs.ps1 -Uninstall
+```
+
 ## Choose a mode
 
 Both modes include [isolated browser automation](BACKGROUND.md#isolated-chrome-and-edge)

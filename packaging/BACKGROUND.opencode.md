@@ -1,6 +1,7 @@
 # Work in one background window
 
-For web work use [isolated Chrome or Edge](#isolated-chrome-and-edge). For a native app leave the target open on the
+For web work [share a signed-in tab](#share-a-signed-in-tab) or use [isolated Chrome or Edge](#isolated-chrome-and-edge).
+For a native app leave the target open on the
 primary monitor. Another window can cover it completely. Keep the two apps in different
 processes. Picking the target app again ends the active background session.
 
@@ -12,6 +13,52 @@ Install with [BackgroundOnly](INSTALL.md#choose-a-mode) to remove foreground act
 It does not restrict unrelated OpenCode tools, other MCP servers or the user's terminal.
 
 ![Background countdown, active session and append action](background-indicator.png)
+
+## Share a signed-in tab
+
+Follow the [one-time setup](../README.md#use-a-signed-in-tab). The user clicks the extension
+on the requested page, then switches to another tab in the same browser window.
+An inactive tab stays in its own browser session. Its cookies never pass through the tool.
+
+| Badge | What to do |
+|---|---|
+| WAIT | Switch tabs in this window. Switching to another app alone leaves this tab selected. |
+| ON | Start within two minutes using the exact browser and site origin. |
+| RUN | The agent has started work. Return to this tab or click the extension to stop. |
+| ! | Hover over the extension for a reason. Check the host and the browser's site permission. |
+
+For a shared Chrome tab on `https://www.selenium.dev/selenium/web/web-form.html`, call
+`computer_background` with the origin only. Choose `edge_tab` for Microsoft Edge.
+
+```json
+{"action":"chrome_tab","url":"https://www.selenium.dev"}
+```
+
+The request starts the visible countdown. Copy the full `TARGET` and control ref from the
+returned tree. Check the field first, then change it and read it again. The IDs below are examples.
+
+```json
+{"action":"inspect","target":"chrome_tab:0123456789abcdef0123456789abcdef","ref":"3-1-0123456789abcdef"}
+{"action":"set","target":"chrome_tab:0123456789abcdef0123456789abcdef","ref":"3-1-0123456789abcdef","value":"Review"}
+{"action":"inspect","target":"chrome_tab:0123456789abcdef0123456789abcdef","ref":"3-1-0123456789abcdef"}
+```
+
+Call `computer_indicator` with `{"action":"stop"}`. This releases the tab and leaves the
+document open. A new task needs a fresh grant. Sharing ends on activation, navigation,
+tab closure or detachment, physical ESC, session stop or expiry. Sharing lasts at most
+ten minutes. The native connection expires after 30 seconds without a request.
+
+Only the selected document's top frame is available. Use `tree`, `inspect`, `set`, `append`,
+`toggle`, `select`, `invoke`, `expand`, `collapse` and `scroll`. For `select` supply an exact
+option label or omit `value` for a radio button. The tree lists up to 120 controls.
+Capture, pixel input, key presses, direct links, explicit form submission and navigation
+are unavailable. A site may still save input automatically, open a dialog or ignore synthetic
+events. Never submit, publish or change account settings without specific authorization.
+
+Use HTTPS. Local HTTP on localhost or loopback is supported for testing. Internal browser
+pages, private windows, embedded frames and protected fields are unavailable. If several
+profiles share the same origin, stop the extra shares. Never send a session URL or token.
+See [privacy and limitations](SAFETY.md#shared-tabs).
 
 ## Isolated Chrome and Edge
 

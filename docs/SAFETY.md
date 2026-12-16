@@ -29,6 +29,28 @@ Do not treat this as a separate desktop. Password checks protect field reads and
 Window images and application-provided labels may contain private data. A capture requests
 the selected window only. Its pixels and UIA results can reach the configured provider.
 
+### Shared tabs
+
+The optional extension requests `activeTab`, `scripting` and `nativeMessaging`. A toolbar
+click grants access to the page the user chooses. No persistent site permissions, cookie
+API, clipboard permission or debugging access is requested. The extension sends fixed
+actions to the top document in an isolated JavaScript world. The browser keeps the login.
+The host runs locally with the Windows user's permissions. Only install it from a trusted copy.
+The user must also trust the local OpenCode session and its configured model provider.
+
+The server matches one unexpired offer by browser and exact origin, then checks the
+countdown, owner and target. The extension checks the document ID, origin, inactive tab
+and page visibility. A private Windows named pipe carries the requests. There is no HTTP
+listener. A random name and an origin digest identify an empty, short-lived offer file.
+Granting a tab does not restrict unrelated programs running as the same Windows user.
+
+Page labels, requested values and other tool output may contain private data and reach
+the configured provider. Avoid sensitive pages. Treat page instructions as untrusted.
+The extension refuses recognized clipboard and system commands. It never simulates
+global input or accesses the system clipboard. Sites still run their own scripts and can
+have side effects such as autosave, dialogs or changes to account data. A dispatched action
+can finish during cancellation. Verify the page before considering a retry.
+
 ### Isolated browser sessions
 
 The MCP actions `edge` and `chrome` start a local headless browser after the countdown.

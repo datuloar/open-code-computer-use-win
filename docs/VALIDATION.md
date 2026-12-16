@@ -1,6 +1,6 @@
 # OpenCode Validation
 
-Version 1.3.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
+Version 1.4.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
 `OPENCODE_CU_*` settings and its own Windows state and backend protocol.
 The OpenCode theme is the default for every entry point.
 
@@ -25,6 +25,47 @@ authorized provider usage and a visible fixture window.
 
 Physical ESC, elevated input, secure desktop and additional monitors are separate checks.
 Source comparisons do not establish task win rates against other products.
+
+## Version 1.4.0 on December 16, 2026
+
+The contract check and 96 unit tests passed on Windows. The full catalog contains 18 MCP
+tools in 6,928 UTF-8 bytes. The browser extension uses the existing background tool.
+
+### Shared tab tests
+
+Run `install-tabs.ps1` from the copy being tested. Run the following tests one at a time.
+Omit `--live` for local checks only. Restore the permanent registration after testing.
+
+```powershell
+node test/tab-desktop.mjs chrome --live
+node test/tab-desktop.mjs edge --live
+node test/opencode-smoke.mjs --shared-tab
+node test/opencode-smoke.mjs --background-only --shared-tab
+```
+
+| Browser | Checks passed | Windows samples | Foreground changes | Clipboard changes |
+|---|---:|---:|---:|---:|
+| [Chrome 159.0.8154.59](https://github.com/datuloar/open-code-computer-use-win/blob/v1.4.0/docs/benchmarks/2026-12-16-v1.4.0-chrome.json) | 9 | 1,848 | 0 | 0 |
+| [Edge 159.0.4402.55](https://github.com/datuloar/open-code-computer-use-win/blob/v1.4.0/docs/benchmarks/2026-12-16-v1.4.0-edge.json) | 9 | 1,834 | 0 | 0 |
+
+Installed browsers ran headless in disposable profiles. The test protocol loaded the packaged
+extension and invoked its toolbar action on an existing page. It switched to another tab before
+MCP work. The test observed document visibility and focus, sampled the Windows foreground
+handle and compared clipboard sequence numbers without reading contents. Sampling can miss
+brief changes. These runs did not use personal profiles or credentials.
+
+- A local server admitted a test account using an HttpOnly session cookie. The agent
+  appended Unicode text to the open document, verified the field, refused sensitive
+  controls and lost access on tab reactivation. A second grant was revoked during countdown.
+- On the [Selenium form](https://www.selenium.dev/selenium/web/web-form.html) the agent
+  filled a text field, read the result, restored the field and refused form submission.
+- On [The Internet](https://the-internet.herokuapp.com/checkboxes) the agent toggled a
+  checkbox, verified its state and restored it. Both public tabs stayed hidden during work.
+
+OpenCode 1.18.25 used a local model fixture in [Both](https://github.com/datuloar/open-code-computer-use-win/blob/v1.4.0/docs/benchmarks/2026-12-16-v1.4.0-smoke.json)
+and [BackgroundOnly](https://github.com/datuloar/open-code-computer-use-win/blob/v1.4.0/docs/benchmarks/2026-12-16-v1.4.0-smoke-background.json).
+Both runs used an existing Edge tab, verified the exact edit and released it before another
+tool ran. The original document stayed open. Live model evaluation requires a separate run.
 
 ## Version 1.3.0 on December 16, 2026
 

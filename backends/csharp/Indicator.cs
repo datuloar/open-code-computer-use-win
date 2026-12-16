@@ -40,7 +40,9 @@ public class Indicator : ApplicationContext
         if (background)
         {
             if (quiet || hideCursor) throw new InvalidOperationException("background mode keeps a visible panel and the system cursor");
-            if (target.StartsWith("edge:") || target.StartsWith("chrome:"))
+            if (target.StartsWith("edge_tab:") || target.StartsWith("chrome_tab:"))
+                _state.Background = target.StartsWith("edge_tab:") ? "Edge (shared tab)" : "Chrome (shared tab)";
+            else if (target.StartsWith("edge:") || target.StartsWith("chrome:"))
                 _state.Background = target.StartsWith("edge:") ? "Edge (isolated)" : "Chrome (isolated)";
             else
             {

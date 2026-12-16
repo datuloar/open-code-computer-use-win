@@ -1,8 +1,17 @@
 import { ToolError } from './tool-error.js';
 
 const reads = new Set(['bind', 'tree', 'inspect', 'capture']);
-export const isBrowserStart = (action) => action === 'edge' || action === 'chrome';
-export const isBrowserTarget = (target) => typeof target === 'string' && /^(edge|chrome):[a-f0-9]{32}$/.test(target);
+export const isTabStart = action => action === 'edge_tab' || action === 'chrome_tab';
+export const isBrowserStart = action => action === 'edge' || action === 'chrome' || isTabStart(action);
+export const isBrowserTarget = target => typeof target === 'string' && /^(edge|chrome)(_tab)?:[a-f0-9]{32}$/.test(target);
+
+export function tabOrigin(input) {
+  const url = new URL(browserUrl(input));
+  if ((url.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) ||
+      url.href !== url.origin + '/' || !/^https?:\/\/[^/?#@\s\\]+\/?$/i.test(input))
+    throw new ToolError('use only the shared HTTPS origin, without a path, query or login');
+  return url.origin;
+}
 
 export function browserUrl(input) {
   let url;
@@ -15,6 +24,8 @@ export function browserUrl(input) {
 const fields = {
   edge: ['url'],
   chrome: ['url'],
+  edge_tab: ['url'],
+  chrome_tab: ['url'],
   navigate: ['target', 'url'],
   bind: ['pid', 'window', 'depth'],
   tree: ['target', 'depth'],
@@ -72,6 +83,9 @@ export function parseBackground([action, ...args]) {
   }
   if (input.target) checkTarget(input.target);
   if (input.url) browserUrl(input.url);
+  if (isTabStart(action)) tabOrigin(input.url);
+  if (input.target?.includes('_tab:') && !['tree', 'inspect', 'set', 'append', 'select', 'toggle', 'invoke', 'scroll', 'expand', 'collapse'].includes(action))
+    throw new ToolError('shared tabs allow only tree, inspect and supported ref actions');
   if (action === 'select' && Object.hasOwn(input, 'value') && (!isBrowserTarget(input.target) || !input.value.trim()))
     throw new ToolError('only browser lists accept a nonempty option label');
   if (action === 'navigate' && !isBrowserTarget(input.target)) throw new ToolError('navigate requires a browser session');

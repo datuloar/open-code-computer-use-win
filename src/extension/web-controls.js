@@ -1,14 +1,20 @@
-export function webControls(input) {
+export function webControls(input, share = null) {
   const { action, ref, value } = input;
   const fail = (error) => ({ error });
   if (!['http:', 'https:'].includes(location.protocol)) return fail('not a web document');
+  if (share && (window !== window.top || location.origin !== share.origin || !document.hidden ||
+      document.hasFocus() || document.prerendering || Date.now() >= share.until ||
+      globalThis.openCodeWindow?.key !== share.key)) return { revoked: true };
+  if (share && navigator.userActivation?.isActive) return fail('wait for the previous user gesture to expire');
   const state = globalThis.openCodeWindow ??= { byId: new Map(), nodes: new WeakMap() };
   const clean = text => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 100);
   const hidden = el => !el.isConnected || el.closest('[hidden],[inert],[aria-hidden=true]') ||
     getComputedStyle(el).visibility !== 'visible' || getComputedStyle(el).opacity === '0';
   const disabled = el => el.matches(':disabled,[aria-disabled=true]') || !!el.closest('[inert]');
   const protectedField = el => el.matches('input[type=password],input[autocomplete~="current-password"],input[autocomplete~="new-password"]')
-    || el.type === 'password' || getComputedStyle(el).webkitTextSecurity !== 'none';
+    || el.type === 'password' || getComputedStyle(el).webkitTextSecurity !== 'none' ||
+    (share && (el.matches('input[type=file],input[type=hidden]') ||
+      /(?:^|\s)(one-time-code|cc-\S+|current-password|new-password)(?:$|\s)/i.test(el.autocomplete || '')));
   const textBox = el => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement &&
     ['text', 'search', 'tel', 'url', 'email'].includes(el.type));
   const role = el => {
@@ -90,6 +96,17 @@ export function webControls(input) {
   }
   if (!info.enabled || protectedField(el) || el.matches('input[type=file],input[type=hidden],input[type=reset],a[download]') ||
       el.control?.matches('input[type=password],input[type=file]')) return fail('protected or disabled browser control');
+  if (share) {
+    if (!['set', 'append', 'select', 'toggle', 'invoke', 'scroll', 'expand', 'collapse'].includes(action))
+      return fail('shared tabs require a supported control ref');
+    const link = el.closest('a[href],area[href]');
+    if (link || el.hasAttribute('formtarget') || el.hasAttribute('popovertarget') ||
+        (el.form && ['submit', 'image'].includes(el.type)) || el.closest('[download]'))
+      return fail('navigation, downloads and form submission are unavailable in shared tabs');
+    if (/(?:copy|paste|cut\b|clipboard|upload|download|print\b|share\b|копир|вставить|вырезать|буфер|скачать|загрузить|печать|поделиться)/iu
+        .test([info.name, el.title, el.id, el.getAttribute('aria-label')].join(' ')))
+      return fail('clipboard and system commands are unavailable in shared tabs');
+  }
   if (action === 'set' || action === 'append') {
     const previous = fieldValue(el);
     if (!textBox(el) || previous === null || el.readOnly || previous !== entry.old || previous.length > 2000)

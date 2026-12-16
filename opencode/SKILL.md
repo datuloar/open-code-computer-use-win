@@ -15,10 +15,10 @@ Load once before input. Keep related desktop actions together.
 
 ## Background work
 
-Use `computer_background`. Bind an observed inactive pid or use action edge or chrome with url
-for a fresh browser. Reuse target and full refs for inspect, set or append with value, invoke
-and toggle. Verify changes. Click and drag need a fresh frame and local points. Stop closes
-the browser. Never switch to foreground tools on failure. Steps below cover foreground work.
+Use `computer_background`. Bind inactive pid, edge/chrome with url for a fresh browser or
+edge_tab/chrome_tab with only the user-shared HTTPS origin as url. Reuse target and refs.
+Inspect, set or append with value, invoke, toggle and verify. Shared tabs allow refs only.
+For pixels use a fresh frame and local points. Stop. Never fall back to foreground tools.
 
 ## Choose the smallest observation
 

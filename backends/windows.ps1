@@ -422,7 +422,7 @@ function Invoke-Dispatch {
 
     switch ($Command) {
         'browser-ready' {
-            if ((Arg 0) -cnotmatch '^(edge|chrome):[0-9a-f]{32}$') { throw 'invalid browser target' }
+            if ((Arg 0) -cnotmatch '^(edge|chrome)(_tab)?:[0-9a-f]{32}$') { throw 'invalid browser target' }
             [OpenCodeCu.StateFiles]::RequireInput((Arg 0))
             Write-Output 'READY'
         }
@@ -684,7 +684,7 @@ function Invoke-Dispatch {
                 if ($Quiet) { $arguments += '-Quiet' }
                 if ($HideCursor) { $arguments += '-HideCursor' }
                 if ($BackgroundTarget) {
-                    if ($BackgroundTarget -cnotmatch '^(-?\d+:\d+:\d+|(edge|chrome):[0-9a-f]{32})$') { throw 'invalid background target' }
+                    if ($BackgroundTarget -cnotmatch '^(-?\d+:\d+:\d+|(edge|chrome)(_tab)?:[0-9a-f]{32})$') { throw 'invalid background target' }
                     $arguments += @('-BackgroundTarget', $BackgroundTarget)
                 }
                 $indicatorProcess = Start-Process powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru

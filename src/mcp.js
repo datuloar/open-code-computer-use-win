@@ -19,8 +19,9 @@ import {
   useHost,
 } from './backend.js';
 import { controlArgs, controlRole, findCommand, requireCommandAccess } from './commands.js';
-import { backgroundActions, backgroundCli, backgroundImage, backgroundWrites, isBrowserStart, isBrowserTarget, parseBackground } from './background.js';
+import { backgroundActions, backgroundCli, backgroundImage, backgroundWrites, isBrowserStart, isBrowserTarget, isTabStart, parseBackground } from './background.js';
 import { BrowserSession } from './browser-session.js';
+import { TabSession } from './tab-session.js';
 import { BackendHost } from './host.js';
 import { ToolError } from './tool-error.js';
 
@@ -46,7 +47,7 @@ async function stopOwnedIndicator() {
 }
 
 const INSTRUCTIONS =
-  'For concurrent work use background bind with pid or edge/chrome with url for a temporary browser. Reuse target and refs. Never fall back to foreground input. ' +
+  'For concurrent work use background bind with pid, edge/chrome with url for a temporary browser or edge_tab/chrome_tab with the exact HTTPS origin of a user-shared tab. Reuse target and refs. Never fall back to foreground input. ' +
   'Windows desktop control. Use physical screen pixels. Read first. ui_tree/find list controls, ' +
   'read_text is OCR; see gives local visual answers as text even to non-vision models. Act with tap ' +
   '(by name) or click (by point), then read again to verify. Input tools start the on-screen ' +
@@ -115,7 +116,7 @@ function controlCli(action, args) {
 export const TOOLS = [
   {
     name: 'background',
-      description: 'Bind an inactive pid, or start isolated edge/chrome with url. Reuse target and ref. Capture before pixel input. Stop closes the browser.',
+    description: 'Bind inactive pid. For web use edge/chrome with url, or edge_tab/chrome_tab with shared HTTPS origin as url. Reuse target and ref. Stop when done.',
     inputSchema: schema({
       action: { type: 'string', enum: backgroundActions }, ...target, target: { type: 'string' },
         url: { type: 'string', maxLength: 4096 },
@@ -382,9 +383,9 @@ async function browserTool(input, signal) {
   const start = isBrowserStart(input.action);
   if (start) {
     if (indicatorIsUp() || browser) throw new ToolError('stop the previous session before starting a browser');
-    browser = new BrowserSession(input.action, OWNER);
+    browser = isTabStart(input.action) ? new TabSession(input.action, input.url, OWNER) : new BrowserSession(input.action, OWNER);
   } else if (!browser || input.target !== browser.target) {
-    throw new ToolError('unknown browser session; start edge or chrome with url');
+    throw new ToolError('unknown browser session; start a new one or share the tab again');
   }
   const session = browser;
   const abort = () => { session.close().catch(() => {}); };
@@ -519,7 +520,7 @@ export async function handle(message) {
         protocolVersion: PROTOCOLS.includes(requested) ? requested : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'opencode-computer-use', version: VERSION },
-        instructions: BACKGROUND_ONLY ? 'Background only. Bind one inactive window by pid, or use edge/chrome with url for an isolated browser. Verify changes and stop the indicator. Never switch focus.' : INSTRUCTIONS,
+        instructions: BACKGROUND_ONLY ? 'Background only. Bind inactive pid, use edge/chrome with url for isolation, or edge_tab/chrome_tab with the shared HTTPS origin as url. Verify changes and stop the indicator. Never switch focus.' : INSTRUCTIONS,
       });
     }
     case 'ping':

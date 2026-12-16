@@ -4,15 +4,15 @@ import { indicatorMode, ps, requireIndicator, requestIndicatorStop } from './bac
 import { browserUrl } from './background.js';
 import { browserPath, ChromiumPipe } from './chromium-pipe.js';
 import { ToolError } from './tool-error.js';
-import { webControls } from './web-controls.js';
+import { webControls } from './extension/web-controls.js';
 
 export class BrowserSession {
-  constructor(name, owner) {
-    browserPath(name);
+  constructor(name, owner, channel) {
+    if (!channel) browserPath(name);
     this.name = name;
     this.owner = owner;
     this.target = name + ':' + randomBytes(16).toString('hex');
-    this.pipe = new ChromiumPipe();
+    this.pipe = channel || new ChromiumPipe();
   }
 
   check(signal) {
@@ -27,13 +27,17 @@ export class BrowserSession {
     this.check(signal);
   }
 
-  async start(signal) {
-    await this.ready(signal);
+  monitor() {
     this.timer = setInterval(() => {
       try { this.check(); }
       catch { this.close().catch(() => {}); }
     }, 100);
     this.timer.unref();
+  }
+
+  async start(signal) {
+    await this.ready(signal);
+    this.monitor();
     await this.pipe.start(this.name);
     this.check(signal);
     const send = (...args) => this.pipe.send(...args);

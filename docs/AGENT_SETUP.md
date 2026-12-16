@@ -27,6 +27,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -Mode
    and a user-requested URL. No extension, browser profile edit or remote debugging port
    is needed. Never attach to a personal profile to get around a missing login.
 
+### Optional access to a signed-in tab
+
+When the user asks for existing Chrome or Edge tabs, run `install-tabs.ps1` from the
+permanent installation and verify it with `install-tabs.ps1 -Check`. This registers a local
+host for the current Windows user. Browser approval is separate. Give the user the exact
+`src\extension` folder and [browser steps](../README.md#use-a-signed-in-tab).
+Do not edit browser preferences, enable remote debugging on a personal profile or copy cookies.
+Ask the user to click the extension on the chosen page and switch tabs. When the badge says
+ON, use `computer_background` with `chrome_tab` or `edge_tab` and only the site origin as
+`url`. Stop on failure. [Examples and supported actions](BACKGROUND.md#share-a-signed-in-tab)
+
 Use `-ConfigDir` and `-ConfigPath` when the user has a custom configuration. Do not overwrite the
 whole config or register only the MCP server: the native plugin supplies instructions and lifecycle
 cleanup. Keep the repository folder on disk because the configuration contains absolute local paths.

@@ -28,6 +28,8 @@ export function sourceFingerprint(root) {
     }
   };
   for (const directory of ['src', 'backends', 'test', 'opencode']) visit(directory);
+  for (const file of ['src/extension/manifest.json', 'install-tabs.ps1', 'bin/opencode-cu-tab.cmd'])
+    hash.update(readFileSync(join(root, file)));
   return hash.update(readFileSync(join(root, 'package.json'))).digest('hex');
 }
 

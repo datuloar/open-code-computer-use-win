@@ -76,7 +76,8 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
     walk(root, directory, (path, isDirectory) => isDirectory ? !/(?:^|\/)(?:node_modules|dist|\.git)$/.test(path) : pattern.test(path),
       (path) => add(path, sourceFile(root, path).toString('utf8').replaceAll('\r\n', '\n')));
   }
-  for (const path of rootFiles) add(path, sourceFile(root, path).toString('utf8').replaceAll('\r\n', '\n'));
+  for (const path of [...rootFiles, 'install-tabs.ps1', 'src/extension/manifest.json'])
+    add(path, sourceFile(root, path).toString('utf8').replaceAll('\r\n', '\n'));
   for (const file of adapterFiles) {
     const path = `opencode/${file}`;
     add(path, sourceFile(root, path).toString('utf8').replaceAll('\r\n', '\n'));

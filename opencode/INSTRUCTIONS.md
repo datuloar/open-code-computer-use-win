@@ -3,9 +3,9 @@
 Use `computer_*` for Windows GUI tasks. Use file and shell tools for code, files and builds.
 Load `opencode-computer-use` once before input when available. Keep these rules even without it.
 
-For concurrent work use `computer_background`. Bind an inactive pid or use action edge or
-chrome with url for a fresh browser. Reuse target and full refs. Verify changes. Stop closes
-the browser. Never switch to foreground input. The steps below take the desktop.
+For background use `computer_background`. Bind inactive pid, use edge/chrome with url for a
+fresh browser or edge_tab/chrome_tab with the user-shared HTTPS origin as url. Reuse target
+and refs. Verify and stop. Never fall back to foreground. Steps below take the desktop.
 
 List `computer_windows` once, choose a window, and reuse its pid. When a dialog opens, inspect the
 foreground without a target; the old pid may select its parent. Then use the observed dialog title.

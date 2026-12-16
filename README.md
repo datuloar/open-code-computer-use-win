@@ -7,7 +7,8 @@
 A Windows MCP server, native OpenCode plugin and CLI for desktop automation.
 **Keep typing in one app while OpenCode works in another.** The agent can inspect a covered
 window, edit fields, activate controls and verify the result without sending global input.
-For web tasks it can run an isolated **Chrome or Edge** session without opening a visible window.
+For web tasks you can [share one signed-in Chrome or Edge tab](#use-a-signed-in-tab)
+or [open an isolated browser](#browse-without-taking-the-desktop).
 
 [Download the latest release](https://github.com/datuloar/open-code-computer-use-win/releases/latest) ·
 [Russian guide](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/README.ru.md) ·
@@ -73,6 +74,30 @@ the indicator explicitly.
 
 </details>
 
+## Use a signed-in tab
+
+The optional extension lets OpenCode work on the page you already have open. Your login
+stays in Chrome or Edge. It works in both installer modes.
+
+1. In the permanent installation folder, register the local tab host once.
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install-tabs.ps1
+   ```
+
+2. Open `chrome://extensions` or `edge://extensions`. Turn on **Developer mode**, choose
+   **Load unpacked** and select the `src\extension` folder printed by the script.
+   Pin **OpenCode Computer Use**. Repeat this step in each browser you use.
+3. Click the extension on the page you want to share. Switch to a different tab in that
+   window. When the badge says **ON**, give OpenCode the site origin and the task.
+
+> In my shared Chrome tab on https://www.selenium.dev, enter "Review" in Text input.
+> Verify the value, leave the form unsubmitted and stop.
+
+Return to the shared tab or click the extension again to stop. The tab stays open.
+OpenCode sees page labels and requested field values. Share only a page you trust with
+your model provider. [Shared tab actions and limits](docs/BACKGROUND.md#share-a-signed-in-tab)
+
 ## Browse without taking the desktop
 
 > Open https://example.org/ in isolated Edge. Read the heading, verify it and stop.
@@ -90,8 +115,8 @@ includes the target token and numbered page elements. Reuse the token to inspect
 fill fields, select options, click and verify changes. Stop with `computer_indicator` and
 `{"action":"stop"}`. Stopping closes the browser and removes its temporary profile.
 
-The browser has no existing logins. Clipboard permissions and downloads are denied. Existing
-Chromium windows are read-only in background mode. See [browser calls and limitations](docs/BACKGROUND.md#isolated-chrome-and-edge).
+The isolated browser has no existing logins. Clipboard permissions and downloads are denied.
+Chromium windows bound by PID remain read-only. See [browser calls and limitations](docs/BACKGROUND.md#isolated-chrome-and-edge).
 
 ## Work in a background Windows app
 

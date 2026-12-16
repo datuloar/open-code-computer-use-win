@@ -66,6 +66,11 @@ its content visible. The guide has no animation or clickable surface.
 
 ### Background indicator and setup
 
+- The browser toolbar action uses native keyboard and pointer interaction. Its badge reads
+  WAIT until the user switches tabs, ON when the share is available, RUN during control and
+  ! for setup errors. The accessible action title describes the next step. The Windows panel
+  distinguishes a shared tab from a temporary browser. Neither mode moves the real pointer.
+
 - Isolated browser sessions use the existing countdown, status panel and ESC label. The
   process label becomes Edge (isolated) or Chrome (isolated). The session has no desktop
   pointer marker. Only window and browser actions share this indicator.

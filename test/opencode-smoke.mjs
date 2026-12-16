@@ -6,13 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { humanStopSeconds, indicatorIsUp, indicatorOwner, requestIndicatorStop, root } from '../src/backend.js';
 import { installOpenCode } from '../src/install-opencode.js';
+import { tabFixture } from './tab-fixture.mjs';
 
 assert.ok(!indicatorIsUp(), 'stop the current computer-use session before this test');
 assert.ok(!Number.isFinite(humanStopSeconds()), 'physical ESC stopped control; this test will not resume it');
 const folder = mkdtempSync(join(tmpdir(), 'opencode-cu-opencode-smoke-'));
 const configDir = join(folder, 'config', 'opencode');
 const restricted = process.argv.includes('--background-only');
-const browser = process.argv.includes('--browser');
+const shared = process.argv.includes('--shared-tab');
+const browser = shared || process.argv.includes('--browser');
 const installed = installOpenCode({ configDir, configPath: join(configDir, 'opencode.json'), mode: restricted ? 'BackgroundOnly' : 'Both' });
 console.log(`OpenCode smoke artifacts: ${folder}`);
 const actions = [
@@ -48,7 +50,8 @@ const server = createServer(async (request, response) => {
       const schema = (name) => input.tools.find((tool) => tool.function?.name === 'computer_' + name)?.function.parameters.properties;
       guidance.background ||= Boolean(schema('background')?.target && schema('background')?.ref && schema('background')?.frame
         && schema('background')?.url && schema('background')?.action.enum.includes('edge')
-        && schema('background')?.action.enum.includes('chrome') && system.includes('computer_background'));
+        && schema('background')?.action.enum.includes('chrome') && system.includes('computer_background')
+        && ['edge_tab', 'chrome_tab'].every(name => schema('background').action.enum.includes(name) && system.includes(name)));
       if (restricted) {
         const catalog = input.tools.map((tool) => tool.function?.name).filter((name) => name?.startsWith('computer_')).sort();
         assert.deepEqual(catalog, ['computer_background', 'computer_indicator', 'computer_windows']);
@@ -74,7 +77,8 @@ const server = createServer(async (request, response) => {
       if (browser && step >= 3 && step <= 5) {
         const answer = JSON.stringify(input.messages.filter(message => message.role === 'tool').at(-1));
         if (step === 3) {
-          const target = /TARGET (edge:[a-f0-9]{32})/.exec(answer)?.[1];
+          const target = /TARGET (edge(?:_tab)?:[a-f0-9]{32})/.exec(answer)?.[1];
+          assert(target && target.startsWith(shared ? 'edge_tab:' : 'edge:'));
           const ref = /\[(\d+-1-[a-f0-9]{16})\] Edit /.exec(answer)?.[1];
           assert(target && ref, 'browser did not return a local edit ref');
           actions.splice(3, 0,
@@ -116,7 +120,20 @@ const server = createServer(async (request, response) => {
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const port = server.address().port;
 if (browser) actions[2] = ['computer_background', { action: 'edge', url: 'http://127.0.0.1:' + port + '/check' }];
-const binary = process.argv.slice(2).find((arg) => !['--browser', '--background-only'].includes(arg)) ||
+const tab = shared ? tabFixture('edge') : null;
+let page;
+if (tab) {
+  try {
+    await tab.open();
+    page = await tab.share(actions[2][1].url);
+    actions[2] = ['computer_background', { action: 'edge_tab', url: page.origin }];
+  } catch (error) {
+    await tab.close();
+    server.close();
+    throw error;
+  }
+}
+const binary = process.argv.slice(2).find((arg) => !['--browser', '--background-only', '--shared-tab'].includes(arg)) ||
   join(process.env.APPDATA, 'npm', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe');
 const config = {
   model: 'cu-fixture/local',
@@ -161,12 +178,18 @@ try {
   for (const [name, loaded] of Object.entries(guidance)) assert.ok(loaded, `${name} guidance must reach the model automatically`);
   assert.ok(stoppedBeforeFinal);
   const report = { passed: true, tools, instructionsLoaded, guidance, stoppedBeforeFinal, artifacts: folder };
+  if (tab) {
+    await tab.until(async () => await tab.badge() === '', 'OpenCode release of the original tab');
+    assert(await page.read('document.hidden && window.fixtureFocus===0 && document.querySelector("input").value==="Draft checked"'));
+    report.sharedTabVerified = true;
+  }
   writeFileSync(join(folder, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } finally {
   clearTimeout(timer);
   if (child.exitCode === null) child.kill();
   if (owner) requestIndicatorStop(owner);
+  if (tab) await tab.close();
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
 }

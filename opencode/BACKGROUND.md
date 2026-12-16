@@ -4,7 +4,14 @@ The user keeps the real keyboard, mouse and foreground app. Never focus windows,
 input, open another controller or use shell commands to work around a refusal. Load
 `opencode-computer-use` before input. Only the background workflow applies in this mode.
 
-1. For a web task, call `computer_background` with `{"action":"edge","url":"https://example.org/"}`
+For a signed-in tab, the user must share that page with the extension and switch tabs.
+Call `computer_background` with `{"action":"chrome_tab","url":"https://example.org"}`
+or use edge_tab. Supply only the requested origin. Never ask for credentials, cookies or
+the URL of a private document. Use refs only, without capture, key, navigation or submission.
+Returning to the tab revokes access. A missing grant requires a new user action. Stop leaves
+the tab open. Never use another profile, browser tool or PID as a fallback.
+
+1. For an isolated web task, call `computer_background` with `{"action":"edge","url":"https://example.org/"}`
    or action chrome. Use the requested URL. The new headless browser has a temporary profile
    with no existing logins. Use navigate with target and url in the same session. Stop closes
    the browser. Never assume an existing tab or signed-in session is available. For a native

@@ -6,10 +6,11 @@ import { SKILL_NAME } from './opencode.js';
 import OpenCodeComputerUse from '../opencode/plugin.js';
 
 const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const PUBLISHED = ['src', 'backends', 'bin', 'opencode', 'install-opencode.ps1'];
+const PUBLISHED = ['src', 'backends', 'bin', 'opencode', 'install-opencode.ps1', 'install-tabs.ps1'];
 const REQUIRED = ['opencode/plugin.js', 'opencode/mcp.js', 'opencode/SKILL.md', 'opencode/INSTRUCTIONS.md',
   'opencode/BACKGROUND.md', 'src/background.js',
-  'src/browser-session.js', 'src/chromium-pipe.js', 'src/web-controls.js',
+  'src/browser-session.js', 'src/chromium-pipe.js', 'src/extension/web-controls.js',
+  'src/extension/manifest.json', 'src/extension/worker.js', 'src/tab-host.js', 'src/tab-session.js', 'src/tab-protocol.js', 'install-tabs.ps1', 'bin/opencode-cu-tab.cmd',
   'src/cli.js', 'src/opencode.js', 'src/install-opencode.js', 'backends/windows.ps1', 'bin/opencode-cu.cmd', 'install-opencode.ps1'];
 
 export function documentedCommands(text) {
