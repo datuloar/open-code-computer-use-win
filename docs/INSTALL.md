@@ -38,6 +38,11 @@ stored execution policy. Close and restart OpenCode after installation.
 
 ## Choose a mode
 
+Both modes include [isolated browser automation](BACKGROUND.md#isolated-chrome-and-edge)
+through MCP. Install Google Chrome or Microsoft Edge in the usual system or user location if
+you want web tasks. Other native actions have no browser dependency. The browser runs with
+a new profile per session, so signing in to your desktop browser does not sign in the agent.
+
 For work in an inactive app, run the installer with `-Mode BackgroundOnly` and restart OpenCode.
 
 ```powershell

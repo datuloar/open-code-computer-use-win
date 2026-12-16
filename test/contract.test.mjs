@@ -14,6 +14,7 @@ function packageFixture() {
   fixtures.push(folder);
   for (const file of ['README.md', 'package.json', 'install-opencode.ps1', 'opencode/plugin.js', 'opencode/mcp.js',
     'opencode/BACKGROUND.md', 'src/background.js',
+    'src/browser-session.js', 'src/chromium-pipe.js', 'src/web-controls.js',
     'opencode/SKILL.md', 'opencode/INSTRUCTIONS.md', 'src/cli.js', 'src/opencode.js', 'src/install-opencode.js',
     'backends/windows.ps1', 'bin/opencode-cu.cmd']) {
     mkdirSync(dirname(join(folder, file)), { recursive: true });

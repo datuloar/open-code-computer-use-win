@@ -61,6 +61,8 @@ public static class BackgroundAction
     {
         AutomationElement control = node.Element;
         window.Validate(true);
+        if ((action == "invoke" || action == "key") && ClipboardCommand(node))
+            throw new InvalidOperationException("clipboard operations are unavailable in background mode");
         if (action == "set" || action == "append" || action == "key") NonPassword(control);
         else if (control.Current.IsPassword) throw new InvalidOperationException("protected control");
         string guard = "OK";
@@ -115,7 +117,7 @@ public static class BackgroundAction
                 operation = WindowMessages.Activate(window, node, toggle.Toggle);
                 break;
             case "select":
-                operation = Pattern<SelectionItemPattern>(control, SelectionItemPattern.Pattern).Select;
+                operation = ListSelection.Prepare(window, node, Pattern<SelectionItemPattern>(control, SelectionItemPattern.Pattern));
                 break;
             case "expand":
             case "collapse":
@@ -144,7 +146,9 @@ public static class BackgroundAction
         window.Ready();
         try
         {
-            operation();
+            uint clipboard = Native.GetClipboardSequenceNumber();
+            try { operation(); }
+            finally { window.CheckClipboard(clipboard); }
             window.Validate(true);
             if (next != null)
             {
@@ -160,6 +164,13 @@ public static class BackgroundAction
         return "DELIVERED " + action + "; inspect the result";
     }
 
+    private static bool ClipboardCommand(UiTree.Node node)
+    {
+        string label = node.Name.Trim().Replace("&", "").ToLowerInvariant();
+        return System.Text.RegularExpressions.Regex.IsMatch(label,
+            @"^(copy|cut|paste|clipboard|\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c|\u0432\u044b\u0440\u0435\u0437\u0430\u0442\u044c|\u0432\u0441\u0442\u0430\u0432\u0438\u0442\u044c)\b");
+    }
+
     public static string Run(string[] args, bool prepare)
     {
         if (args.Length != 13) throw new ArgumentException("invalid background request");
@@ -173,9 +184,12 @@ public static class BackgroundAction
         {
             string tree = UiTree.Dump(window.Root, depth, false, false, true, window);
             window.Validate(false);
-            return "TARGET " + window.Target + "\n" + tree;
+            string note = window.Chromium ? "Read-only Chromium window. For a fresh, isolated web page use action edge or chrome with url.\n"
+                : window.ProcessName == "charmap" ? "Character Map allows only observation and checkbox toggles.\n" : "";
+            return "TARGET " + window.Target + "\n" + note + tree;
         }
         if (action == "capture") return window.Capture(true);
+        if (action != "inspect") window.CheckAction(action);
         if (action == "click" || action == "drag")
             return WindowMessages.Pointer(window, action, args[7], int.Parse(args[8]), int.Parse(args[9]),
                 int.Parse(args[10]), int.Parse(args[11]), prepare, args[12]);

@@ -19,7 +19,8 @@ import {
   useHost,
 } from './backend.js';
 import { controlArgs, controlRole, findCommand, requireCommandAccess } from './commands.js';
-import { backgroundActions, backgroundCli, backgroundImage, backgroundWrites, parseBackground } from './background.js';
+import { backgroundActions, backgroundCli, backgroundImage, backgroundWrites, isBrowserStart, isBrowserTarget, parseBackground } from './background.js';
+import { BrowserSession } from './browser-session.js';
 import { BackendHost } from './host.js';
 import { ToolError } from './tool-error.js';
 
@@ -32,6 +33,7 @@ const requests = new Map();
 let activeRequest = null;
 let runningHost = null;
 let closing = false;
+let browser = null;
 
 async function stopOwnedIndicator() {
   const deadline = Date.now() + 2000;
@@ -44,7 +46,7 @@ async function stopOwnedIndicator() {
 }
 
 const INSTRUCTIONS =
-  'For concurrent work use background bind with pid, then target and full refs. Never fall back to foreground input. ' +
+  'For concurrent work use background bind with pid or edge/chrome with url for a temporary browser. Reuse target and refs. Never fall back to foreground input. ' +
   'Windows desktop control. Use physical screen pixels. Read first. ui_tree/find list controls, ' +
   'read_text is OCR; see gives local visual answers as text even to non-vision models. Act with tap ' +
   '(by name) or click (by point), then read again to verify. Input tools start the on-screen ' +
@@ -113,9 +115,10 @@ function controlCli(action, args) {
 export const TOOLS = [
   {
     name: 'background',
-    description: 'Operate one inactive window. Bind pid, reuse target and full ref. Use capture frame for window-local points. Verify each action.',
+      description: 'Bind an inactive pid, or start isolated edge/chrome with url. Reuse target and ref. Capture before pixel input. Stop closes the browser.',
     inputSchema: schema({
       action: { type: 'string', enum: backgroundActions }, ...target, target: { type: 'string' },
+        url: { type: 'string', maxLength: 4096 },
       ref: { type: 'string' }, value: { type: 'string', maxLength: 2000 }, depth: { type: 'integer', minimum: 1, maximum: 20 },
       frame: { type: 'string' }, ...point, to_x: { type: 'integer' }, to_y: { type: 'integer' },
     }, ['action']),
@@ -282,6 +285,7 @@ export const TOOLS = [
     ),
     local: async (args) => {
       if (args.action === 'stop') {
+        if (browser) await closeBrowser();
         if (indicatorIsUp() && indicatorOwner() !== OWNER) return 'STOPPED (this client does not own the active indicator)';
         return runCli(['overlay', '--stop']);
       }
@@ -365,6 +369,42 @@ export function publishedTools(restricted = BACKGROUND_ONLY) {
     { ...stop, description: 'Stop background control.', inputSchema: schema({ action: { type: 'string', enum: ['stop'] } }, ['action']) }];
 }
 
+async function closeBrowser() {
+  const active = browser;
+  if (!active) return;
+  try { await active.close(); }
+  finally { if (browser === active) browser = null; }
+}
+
+async function browserTool(input, signal) {
+  refuseAfterHumanStop();
+  if (process.env.OPENCODE_CU_FIXTURE_PID) throw new ToolError('a browser is outside the desktop test fixture');
+  const start = isBrowserStart(input.action);
+  if (start) {
+    if (indicatorIsUp() || browser) throw new ToolError('stop the previous session before starting a browser');
+    browser = new BrowserSession(input.action, OWNER);
+  } else if (!browser || input.target !== browser.target) {
+    throw new ToolError('unknown browser session; start edge or chrome with url');
+  }
+  const session = browser;
+  const abort = () => { session.close().catch(() => {}); };
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    if (start) {
+      await ensureIndicator(session.target);
+      signal.throwIfAborted();
+      await session.start(signal);
+    }
+    return await session.run(input, signal);
+  } catch (error) {
+    if (start || session.pipe.ended || session.closing || signal.aborted) {
+      await closeBrowser();
+      requestIndicatorStop(OWNER);
+    }
+    throw error;
+  } finally { signal.removeEventListener('abort', abort); }
+}
+
 async function callTool(name, args, signal) {
   const tool = publishedTools().find((entry) => entry.name === name);
   if (!tool) throw new ToolError(`unknown tool "${name}"`);
@@ -381,6 +421,9 @@ async function callTool(name, args, signal) {
   const argv = tool.cli(input);
   const gated = isInputTool(tool, input);
   const background = name === 'background' ? parseBackground(argv.slice(1)) : null;
+  if (browser?.closing) await closeBrowser();
+  if (background && (isBrowserStart(input.action) || isBrowserTarget(input.target)))
+    return browserTool(input, signal);
   let guard;
   if (gated) {
     refuseAfterHumanStop();
@@ -476,7 +519,7 @@ export async function handle(message) {
         protocolVersion: PROTOCOLS.includes(requested) ? requested : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'opencode-computer-use', version: VERSION },
-        instructions: BACKGROUND_ONLY ? 'Background only. Bind one inactive window by pid, use full refs, verify changes and stop the indicator. Never switch focus.' : INSTRUCTIONS,
+        instructions: BACKGROUND_ONLY ? 'Background only. Bind one inactive window by pid, or use edge/chrome with url for an isolated browser. Verify changes and stop the indicator. Never switch focus.' : INSTRUCTIONS,
       });
     }
     case 'ping':
@@ -551,13 +594,14 @@ export function serve() {
   const shutdown = () => {
     if (closing) return;
     closing = true;
+    const cleanup = closeBrowser().catch(() => {});
     for (const request of requests.values()) request.controller.abort(new ToolError('the MCP connection closed'));
     requestIndicatorStop(OWNER);
     setTimeout(() => { host.kill(); useHost(null); }, 1000);
     const deadline = Date.now() + 2000;
     const finish = () => {
       requestIndicatorStop(OWNER);
-      if (Date.now() >= deadline) process.exit(0);
+      if (Date.now() >= deadline) cleanup.finally(() => process.exit(0));
       else setTimeout(finish, 50);
     };
     finish();

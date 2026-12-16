@@ -12,6 +12,7 @@ assert.ok(!Number.isFinite(humanStopSeconds()), 'physical ESC stopped control; t
 const folder = mkdtempSync(join(tmpdir(), 'opencode-cu-opencode-smoke-'));
 const configDir = join(folder, 'config', 'opencode');
 const restricted = process.argv.includes('--background-only');
+const browser = process.argv.includes('--browser');
 const installed = installOpenCode({ configDir, configPath: join(configDir, 'opencode.json'), mode: restricted ? 'BackgroundOnly' : 'Both' });
 console.log(`OpenCode smoke artifacts: ${folder}`);
 const actions = [
@@ -30,6 +31,11 @@ let stoppedBeforeFinal = false;
 let serverError = null;
 const server = createServer(async (request, response) => {
   try {
+    if (browser && request.method === 'GET') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end('<!doctype html><title>Local check</title><input aria-label="Local note" value="Draft">');
+      return;
+    }
     let body = '';
     for await (const chunk of request) body += chunk;
     const input = JSON.parse(body);
@@ -41,7 +47,8 @@ const server = createServer(async (request, response) => {
       instructionsLoaded ||= system.includes(restricted ? 'Background windows only' : 'Windows desktop control in OpenCode');
       const schema = (name) => input.tools.find((tool) => tool.function?.name === 'computer_' + name)?.function.parameters.properties;
       guidance.background ||= Boolean(schema('background')?.target && schema('background')?.ref && schema('background')?.frame
-        && system.includes('computer_background'));
+        && schema('background')?.url && schema('background')?.action.enum.includes('edge')
+        && schema('background')?.action.enum.includes('chrome') && system.includes('computer_background'));
       if (restricted) {
         const catalog = input.tools.map((tool) => tool.function?.name).filter((name) => name?.startsWith('computer_')).sort();
         assert.deepEqual(catalog, ['computer_background', 'computer_indicator', 'computer_windows']);
@@ -59,12 +66,25 @@ const server = createServer(async (request, response) => {
       }
       guidance.skillDiscovery ||= input.tools.some((tool) => tool.function?.name === 'skill')
         && system.includes('Inspect and operate Windows apps, browser UI');
-      if (step === 3 && !restricted) {
+      if (step === 3 && (browser || !restricted)) {
         owner = indicatorOwner();
         assert.match(owner, /^opencode:/);
         assert.ok(existsSync(join(tmpdir(), 'opencode-cu.ready')), 'countdown must finish before the next tool');
       }
-      if (step === 4) {
+      if (browser && step >= 3 && step <= 5) {
+        const answer = JSON.stringify(input.messages.filter(message => message.role === 'tool').at(-1));
+        if (step === 3) {
+          const target = /TARGET (edge:[a-f0-9]{32})/.exec(answer)?.[1];
+          const ref = /\[(\d+-1-[a-f0-9]{16})\] Edit /.exec(answer)?.[1];
+          assert(target && ref, 'browser did not return a local edit ref');
+          actions.splice(3, 0,
+            ['computer_background', { action: 'append', target, ref, value: ' checked' }],
+            ['computer_background', { action: 'inspect', target, ref }]);
+        }
+        if (step === 4) assert(answer.includes('VERIFIED append'), 'expected browser verification');
+        if (step === 5) assert(answer.includes('Draft checked'), 'expected exact browser field');
+      }
+      if (step === (browser ? 6 : 4)) {
         stoppedBeforeFinal = !indicatorIsUp() && (restricted || indicatorOwner() !== owner);
         assert.ok(stoppedBeforeFinal, 'native hook must stop the indicator before the read result reaches the model');
       }
@@ -95,7 +115,8 @@ const server = createServer(async (request, response) => {
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const port = server.address().port;
-const binary = process.argv.slice(2).find((arg) => arg !== '--background-only') ||
+if (browser) actions[2] = ['computer_background', { action: 'edge', url: 'http://127.0.0.1:' + port + '/check' }];
+const binary = process.argv.slice(2).find((arg) => !['--browser', '--background-only'].includes(arg)) ||
   join(process.env.APPDATA, 'npm', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe');
 const config = {
   model: 'cu-fixture/local',

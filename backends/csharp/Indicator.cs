@@ -40,9 +40,14 @@ public class Indicator : ApplicationContext
         if (background)
         {
             if (quiet || hideCursor) throw new InvalidOperationException("background mode keeps a visible panel and the system cursor");
-            _background = BackgroundWindow.Open(target);
-            _background.Validate(true);
-            _state.Background = _background.Label();
+            if (target.StartsWith("edge:") || target.StartsWith("chrome:"))
+                _state.Background = target.StartsWith("edge:") ? "Edge (isolated)" : "Chrome (isolated)";
+            else
+            {
+                _background = BackgroundWindow.Open(target);
+                _background.Validate(true);
+                _state.Background = _background.Label();
+            }
         }
         _ownership = new System.Threading.Mutex(false, "Local\\OpenCodeCuIndicator");
         bool acquired;

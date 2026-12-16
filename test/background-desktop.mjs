@@ -112,6 +112,9 @@ try {
   assert.equal((await inspect(ref('Test password'))).valueStatus, 'protected');
   await bg('set', { ref: ref('Test password'), value: 'blocked' }, /protected/);
   await bg('set', { ref: ref('Test value'), value: 'blocked' }, /read-only/);
+  await bg('invoke', { ref: ref('Copy') }, /clipboard operations/);
+  assert.ok(!existsSync(join(app.dir, 'copy-attempt.txt')) && !indicatorIsUp());
+  pass('reject a clipboard command before dispatch');
   await bg('tree', { target: target.slice(0, -1) + (target.endsWith('9') ? '8' : '9') }, /stale background/);
   assert.ok(!indicatorIsUp());
   pass('bind, read and refuse protected, read-only and stale targets without input');
@@ -152,6 +155,12 @@ try {
   await bg('toggle', { ref: ref('Test toggle') });
   assert.equal((await inspect(ref('Test toggle'))).toggle, 'Off');
   pass('toggle a covered control and read its state');
+  await bg('select', { ref: ref('Item Beta') });
+  assert.equal((await inspect(ref('Item Beta'))).selected, true);
+  await bg('select', { ref: ref('Item Alpha') });
+  assert.equal((await inspect(ref('Item Alpha'))).selected, true);
+  assert.equal((await inspect(ref('Item Beta'))).selected, false);
+  pass('select two list rows without moving foreground focus');
   await bg('invoke', { ref: button });
   await until(() => existsSync(join(app.dir, 'clicked.txt')));
   pass('invoke a covered button in exactly one process');

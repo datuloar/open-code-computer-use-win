@@ -10,6 +10,8 @@
 
 ## Runtime
 
+- [Isolated web tasks](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#isolated-chrome-and-edge): use computer_background with action edge or chrome and url. This starts a temporary headless browser, with clipboard access and downloads denied. Stop ends the session.
+
 - [OpenCode skill](https://github.com/datuloar/open-code-computer-use-win/blob/main/opencode/SKILL.md): opencode-computer-use, MCP server computer, native plugin opencode/plugin.js.
 - [Background tool calls](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md): computer_windows, computer_background bind by observed PID, inspect, act and verify, computer_indicator stop.
 - [Safety](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/SAFETY.md): physical ESC means stop. Never switch to global input after a background refusal.

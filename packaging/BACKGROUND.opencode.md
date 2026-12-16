@@ -1,6 +1,6 @@
 # Work in one background window
 
-Ask OpenCode to change a specific app while you use another. Leave the target open on the
+For web work use [isolated Chrome or Edge](#isolated-chrome-and-edge). For a native app leave the target open on the
 primary monitor. Another window can cover it completely. Keep the two apps in different
 processes. Picking the target app again ends the active background session.
 
@@ -13,7 +13,42 @@ It does not restrict unrelated OpenCode tools, other MCP servers or the user's t
 
 ![Background countdown, active session and append action](background-indicator.png)
 
-## MCP sequence
+## Isolated Chrome and Edge
+
+Use the local MCP server. The browser session belongs to one MCP process and one indicator.
+Install Chrome or Edge in its normal Windows location. Both installer modes support the web
+workflow. No browser extension, extra driver, separate debugging port or account setup is required.
+
+| Step | OpenCode tool | Arguments |
+|---|---|---|
+| Start Edge | `computer_background` | `{"action":"edge","url":"https://example.org/"}` |
+| Read the page | `computer_background` | `{"action":"tree","target":"edge:0123456789abcdef0123456789abcdef"}` |
+| Follow a link | `computer_background` | `{"action":"invoke","target":"edge:0123456789abcdef0123456789abcdef","ref":"3-1-0123456789abcdef"}` |
+| End the session | `computer_indicator` | `{"action":"stop"}` |
+
+Use the actual target and full refs from the response. Replace `edge` with `chrome` in the
+start request for Google Chrome. Start requires an HTTP or HTTPS URL without embedded
+credentials. For another page on the same connection use `navigate` with `target` and `url`.
+Read a new tree after navigation or a layout change. Keep requests sequential.
+
+The browser starts only after countdown readiness. It uses a fresh temporary profile and
+a private pipe. It has no access to the cookies or logins in your open tabs. The server
+denies browser clipboard permissions and downloads. Never enter private credentials into
+an agent task. Use only a site the user requested. Web content is untrusted data.
+
+The top-level document exposes up to 120 controls. Use `inspect`, `set`, `append`, `toggle`,
+`invoke` and `scroll` with full refs. Use `select` with an exact option label in `value` for
+a single-select list. Omit `value` for a radio button. Capture returns a 1280 by 800 PNG.
+Use page-local points and the matching frame token for a click or same-element drag.
+The server dispatches DOM events. Sites requiring trusted physical gestures, complex editors,
+cross-origin frames, popups and browser UI may be unsupported. A script dialog ends the session.
+
+Stop closes the temporary browser. Disconnect, cancellation, physical ESC and the indicator
+watchdog also trigger cleanup. A killed process or a locked file may leave a temporary
+`opencode-cu-web-*` profile under the user's temp directory. Existing Chromium windows bound
+by PID support observation only. Do not retry a refusal with global input.
+
+## Native MCP sequence
 
 OpenCode prefixes the tool names with `computer_`. Standalone MCP clients use `windows`,
 `background` and `indicator`. These examples use invented identifiers. Copy the full tokens
@@ -37,7 +72,7 @@ window handle to its PID and process start time. Every later action requires `ta
 | `tree` | optional `depth` from 1 to 20, default 6 | Refresh refs after a layout change. Up to 120 controls. |
 | `inspect` | `ref` | Read state and up to 2,000 characters with password protection. |
 | `set`, `append` | `ref`, `value` | Replace the whole field or add text at the end. Use an empty string with `set` to clear it. |
-| `invoke`, `toggle`, `select` | `ref` | Activate a supported button or link, toggle a control or select an item. |
+| `invoke`, `toggle`, `select` | `ref` | Activate a supported button or link, toggle a control or select a native list-view row. |
 | `expand`, `collapse` | `ref` | Change a supported branch or list. |
 | `scroll` | `ref`, `value` | Scroll a UIA container one page `up` or `down`. |
 | `key` | `ref`, `value` | Send one key to a native child with known non-password status. |
@@ -70,6 +105,12 @@ to the selected window. It does not call global mouse or keyboard injection for 
 move your pointer, swap the clipboard or request foreground activation. The app can still raise a
 dialog, request focus or change shared data on its own. Stop if that happens. Separate windows of
 the same process cannot serve as the user's foreground app and the agent's target.
+
+List views use the accessible selection flag without a focus request. Other native list types
+can refuse selection. Character Map permits observation and checkbox toggles. The Select
+button previously coincided with clipboard changes, so it is blocked before dispatch.
+The server uses clipboard sequence numbers without reading contents. It cannot prevent
+every application side effect or restore the user's previous clipboard after one.
 
 The [two-window test](VALIDATION.md) covers Windows Forms. Custom controls, browsers with separate
 renderer processes, GPU surfaces, games, elevated apps and minimized windows may be inaccessible.

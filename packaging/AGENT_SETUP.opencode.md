@@ -23,6 +23,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -Mode
    session, call `computer_windows`. Report success only when the actual tool returned windows.
    In BackgroundOnly, confirm the computer tools are windows, background and indicator (stop).
    See [the background workflow](BACKGROUND.md) before operating an inactive app.
+   For isolated web tasks, use the installed Chrome or Edge with action `chrome` or `edge`
+   and a user-requested URL. No extension, browser profile edit or remote debugging port
+   is needed. Never attach to a personal profile to get around a missing login.
 
 Use `-ConfigDir` and `-ConfigPath` when the user has a custom configuration. Do not overwrite the
 whole config or register only the MCP server: the native plugin supplies instructions and lifecycle

@@ -15,10 +15,10 @@ Load once before input. Keep related desktop actions together.
 
 ## Background work
 
-List windows. Use `computer_background` with action bind and pid. Keep target for tree, inspect,
-set or append with value, invoke and toggle. Use full refs. Verify changes. Click and drag need
-a fresh capture frame and window-local points. Stop the indicator on exit. Never use foreground
-tools for background work, even on failure. The following steps cover foreground work.
+Use `computer_background`. Bind an observed inactive pid or use action edge or chrome with url
+for a fresh browser. Reuse target and full refs for inspect, set or append with value, invoke
+and toggle. Verify changes. Click and drag need a fresh frame and local points. Stop closes
+the browser. Never switch to foreground tools on failure. Steps below cover foreground work.
 
 ## Choose the smallest observation
 

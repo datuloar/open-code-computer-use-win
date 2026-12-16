@@ -17,6 +17,7 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
 | `src/background.js`, `backends/csharp/Background*.cs`, `WindowMessages.cs` | Bound inactive windows, UIA actions and window-local input |
 | `src/settings.js` | Countdown default and duration validation |
 | `src/backend.js`, `src/host.js` | Process transport, state files and warm backend |
+| `src/browser-session.js`, `src/chromium-pipe.js`, `src/web-controls.js` | Isolated Chrome and Edge sessions, private pipe and page controls |
 | `backends/windows.ps1` | Windows dispatch, indicator and elevated broker |
 | `backends/csharp/` | C# 5 input, UI Automation and indicator implementation |
 | `src/control-wait.js`, `backends/csharp/ControlState.cs` | Bounded observations and cancellable named-control waits |
@@ -68,6 +69,11 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
   still fail. A popup is clickable only when its native hit surface belongs to the selected
   control's UIA ancestry. Sharing a process or owner alone does not prove visibility.
 - Focusing a window preserves its current size and maximized state. Restore only minimized windows.
+- For native background sessions, refuse known focus and clipboard actions before dispatch.
+  Keep existing Chromium windows read-only. Do not retry with global input or restore clipboard data.
+- Browser sessions use a fresh temporary profile and private pipes after countdown readiness.
+  Keep clipboard access and downloads denied. Never attach to a personal profile or pass
+  arbitrary scripts to the browser. Clean up the owned session on stop or cancellation.
 - Configuration changes preserve unrelated settings and create backups. Do not print or package
   user configs, credentials, machine paths, screenshots of user apps or optional vision weights.
 - The package builder copies only its allowlist, rejects symlinks, and refuses an existing output
@@ -77,6 +83,11 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
 
 Run `node src/verify.js` and `node test/run.mjs` after relevant changes. The unit runner imports
 tests in process.
+
+Run `node test/background-desktop.mjs` for two covered windows. Run
+`node test/browser-desktop.mjs edge` and `node test/browser-desktop.mjs chrome` separately
+with installed browsers. Use `node test/opencode-smoke.mjs --background-only --browser`
+for an isolated web task through OpenCode. These tests need exclusive use of the indicator.
 
 Desktop self-test controls only `test/desktop-fixture.ps1`. Never inject test input into the
 user's current app, replace the clipboard, or kill editors by process name. An unavailable or

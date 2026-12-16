@@ -7,6 +7,7 @@
 A Windows MCP server, native OpenCode plugin and CLI for desktop automation.
 **Keep typing in one app while OpenCode works in another.** The agent can inspect a covered
 window, edit fields, activate controls and verify the result without sending global input.
+For web tasks it can run an isolated **Chrome or Edge** session without opening a visible window.
 
 [Download the latest release](https://github.com/datuloar/open-code-computer-use-win/releases/latest) ·
 [Russian guide](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/README.ru.md) ·
@@ -16,9 +17,9 @@ window, edit fields, activate controls and verify the result without sending glo
 > In the inactive Draft editor, append “Reviewed” to the Notes field. Keep my current
 > window focused. Read the field back and stop. If background input fails, tell me.
 
-Keep the target open on the primary monitor. It can be completely covered. Use a different
-process for your own work. Minimized windows, games, elevated apps and some browser controls
-may be unavailable. An app can still open a dialog or request focus.
+For native apps, keep the target open on the primary monitor. It can be completely covered.
+Work in another process. Minimized windows, games and elevated apps may be unavailable.
+An app can still open a dialog or request focus.
 
 ## Install
 
@@ -72,7 +73,27 @@ the indicator explicitly.
 
 </details>
 
-## Work in the background
+## Browse without taking the desktop
+
+> Open https://example.org/ in isolated Edge. Read the heading, verify it and stop.
+> Leave my tabs and clipboard alone.
+
+Use the installed Chrome or Edge with the MCP server in either mode. This example starts a
+headless browser after the visible countdown.
+
+```json
+{"action":"edge","url":"https://example.org/"}
+```
+
+Send that request to `computer_background`. Choose `chrome` for Google Chrome. The response
+includes the target token and numbered page elements. Reuse the token to inspect controls,
+fill fields, select options, click and verify changes. Stop with `computer_indicator` and
+`{"action":"stop"}`. Stopping closes the browser and removes its temporary profile.
+
+The browser has no existing logins. Clipboard permissions and downloads are denied. Existing
+Chromium windows are read-only in background mode. See [browser calls and limitations](docs/BACKGROUND.md#isolated-chrome-and-edge).
+
+## Work in a background Windows app
 
 ![Three states of the OpenCode background indicator showing the app, countdown and ESC stop](docs/background-indicator.png)
 
@@ -88,6 +109,8 @@ the indicator explicitly.
 in an interactive terminal and type `RESUME`. A visible indicator remains required even if
 you [change the countdown](docs/INSTALL.md#configuration-changes).
 
+Native list selection uses Windows accessibility without requesting keyboard focus. Clipboard
+commands and actions known to affect the clipboard in Character Map are restricted.
 In the [two-window test](docs/VALIDATION.md), the covered editor received Unicode text,
 a button invocation and a drag while a second process continued updating its focused editor.
 The test checks focus losses, pointer position and the clipboard sequence number.

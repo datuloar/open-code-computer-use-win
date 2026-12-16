@@ -1,7 +1,21 @@
 import { ToolError } from './tool-error.js';
 
 const reads = new Set(['bind', 'tree', 'inspect', 'capture']);
+export const isBrowserStart = (action) => action === 'edge' || action === 'chrome';
+export const isBrowserTarget = (target) => typeof target === 'string' && /^(edge|chrome):[a-f0-9]{32}$/.test(target);
+
+export function browserUrl(input) {
+  let url;
+  try { url = new URL(input); } catch { throw new ToolError('a complete HTTP or HTTPS URL is required'); }
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || input.length > 4096)
+    throw new ToolError('use an HTTP or HTTPS URL without embedded credentials');
+  return url.href;
+}
+
 const fields = {
+  edge: ['url'],
+  chrome: ['url'],
+  navigate: ['target', 'url'],
   bind: ['pid', 'window', 'depth'],
   tree: ['target', 'depth'],
   capture: ['target'],
@@ -10,7 +24,7 @@ const fields = {
   set: ['target', 'ref', 'value'],
   append: ['target', 'ref', 'value'],
   toggle: ['target', 'ref'],
-  select: ['target', 'ref'],
+  select: ['target', 'ref', 'value'],
   expand: ['target', 'ref'],
   collapse: ['target', 'ref'],
   scroll: ['target', 'ref', 'value'],
@@ -24,6 +38,7 @@ export const backgroundActions = Object.keys(fields);
 export const backgroundWrites = (action) => !reads.has(action);
 
 export function checkTarget(target) {
+  if (isBrowserTarget(target)) return target;
   if (typeof target !== 'string' || !/^-?[1-9]\d{0,18}:[1-9]\d{0,9}:[1-9]\d{0,18}$/.test(target))
     throw new ToolError('use the complete target from background bind');
   return target;
@@ -51,10 +66,15 @@ export function parseBackground([action, ...args]) {
     input[name] = value;
   }
   for (const name of fields[action]) {
+    if (action === 'select' && name === 'value') continue;
     if (!['window', 'depth'].includes(name) && !Object.hasOwn(input, name))
       throw new ToolError(action + ' requires ' + name);
   }
   if (input.target) checkTarget(input.target);
+  if (input.url) browserUrl(input.url);
+  if (action === 'select' && Object.hasOwn(input, 'value') && (!isBrowserTarget(input.target) || !input.value.trim()))
+    throw new ToolError('only browser lists accept a nonempty option label');
+  if (action === 'navigate' && !isBrowserTarget(input.target)) throw new ToolError('navigate requires a browser session');
   if (input.ref) checkReference(input.ref);
   if (input.frame && !/^[0-9a-f]{24}$/.test(input.frame)) throw new ToolError('use the frame from capture');
   if (action === 'key' && !keys.includes(input.value)) throw new ToolError('key supports only ' + keys.join(', '));

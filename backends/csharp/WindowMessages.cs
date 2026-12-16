@@ -97,7 +97,8 @@ public static class WindowMessages
         if (Native.GetClassName(child, name, name.Capacity) == 0) throw new InvalidOperationException("unknown native control");
         string type = name.ToString().ToLowerInvariant();
         if (type.StartsWith("windowsforms10.")) type = type.Substring(15).Split('.')[0];
-        if (type == "button" || type == "edit" || type.StartsWith("richedit") || type == "combobox" || type == "listbox")
+        if (type == "button" || type == "edit" || type.StartsWith("richedit") || type == "combobox" ||
+            type == "listbox" || type == "syslistview32" || type == "systreeview32" || type == "sysheader32")
             throw new InvalidOperationException("this control may take focus on pointer input; use its numbered ref");
         POINT start = Local(child, bounds, x, y);
         bool drag = action == "drag";
@@ -112,6 +113,7 @@ public static class WindowMessages
         window.Ready();
         int position = start.X | (start.Y << 16);
         bool pressed = false;
+        uint clipboard = Native.GetClipboardSequenceNumber();
         try
         {
             try
@@ -128,7 +130,11 @@ public static class WindowMessages
                     }
                 }
             }
-            finally { if (pressed) Send(window, child, 0x202, 0, position, ref pressed, true); }
+            finally
+            {
+                try { if (pressed) Send(window, child, 0x202, 0, position, ref pressed, true); }
+                finally { window.CheckClipboard(clipboard); }
+            }
             window.Validate(true);
         }
         catch (Exception error)

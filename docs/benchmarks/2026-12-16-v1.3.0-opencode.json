@@ -1,0 +1,292 @@
+{
+  "schemaVersion": 1,
+  "suite": "opencode-cu-desktop",
+  "status": "passed",
+  "startedAt": "2026-12-16T15:56:04.683Z",
+  "version": "1.3.0",
+  "sourceSha256": "54b4983e7d5d4828365ca992f6f96ee8b2ef52154e6e938683b3f7600f993465",
+  "environment": {
+    "platform": "win32",
+    "osRelease": "10.0.26300",
+    "arch": "x64",
+    "node": "v24.19.0",
+    "theme": "opencode",
+    "announceSeconds": 5,
+    "display": {
+      "width": 2560,
+      "height": 1440
+    }
+  },
+  "checks": [
+    {
+      "id": "documentation-and-command-surface-agree",
+      "name": "documentation and command surface agree",
+      "status": "passed",
+      "durationMs": 2
+    },
+    {
+      "id": "input-and-focus-refuse-before-the-indicator-starts",
+      "name": "input and focus refuse before the indicator starts",
+      "status": "passed",
+      "durationMs": 117
+    },
+    {
+      "id": "invalid-mcp-arguments-never-start-the-indicator",
+      "name": "invalid MCP arguments never start the indicator",
+      "status": "passed",
+      "durationMs": 2
+    },
+    {
+      "id": "mcp-focus-starts-a-countdown-and-blocks-concurrent-input",
+      "name": "MCP focus starts a countdown and blocks concurrent input",
+      "status": "passed",
+      "detail": "6594 ms including cold startup",
+      "metrics": {
+        "coldStartWithCountdownMs": 6594
+      },
+      "durationMs": 6595
+    },
+    {
+      "id": "warm-backend-reads-controls-and-recovers-after-an-error",
+      "name": "warm backend reads controls and recovers after an error",
+      "status": "passed",
+      "detail": "208 ms for the warm tree",
+      "metrics": {
+        "warmTreeMs": 208
+      },
+      "durationMs": 610
+    },
+    {
+      "id": "focus-preserves-maximized-bounds-and-restores-minimized-windows",
+      "name": "focus preserves maximized bounds and restores minimized windows",
+      "status": "passed",
+      "durationMs": 808
+    },
+    {
+      "id": "off-screen-move-and-drag-fail-before-changing-the-pointer",
+      "name": "off-screen move and drag fail before changing the pointer",
+      "status": "passed",
+      "durationMs": 2301
+    },
+    {
+      "id": "numbered-tree-selects-exactly-the-second-duplicate",
+      "name": "numbered tree selects exactly the second duplicate",
+      "status": "passed",
+      "durationMs": 682
+    },
+    {
+      "id": "process-guards-reject-a-foreign-pid-before-keyboard-or-pointer-input",
+      "name": "process guards reject a foreign pid before keyboard or pointer input",
+      "status": "passed",
+      "durationMs": 1697
+    },
+    {
+      "id": "a-guarded-coordinate-click-reaches-the-requested-process",
+      "name": "a guarded coordinate click reaches the requested process",
+      "status": "passed",
+      "durationMs": 533
+    },
+    {
+      "id": "moved-targets-invalidate-both-click-and-invoke-references",
+      "name": "moved targets invalidate both click and invoke references",
+      "status": "passed",
+      "durationMs": 899
+    },
+    {
+      "id": "uia-invokes-one-button-without-moving-the-pointer-and-refuses-edits",
+      "name": "UIA invokes one button without moving the pointer and refuses edits",
+      "status": "passed",
+      "durationMs": 2031
+    },
+    {
+      "id": "typing-stops-when-another-field-takes-focus",
+      "name": "typing stops when another field takes focus",
+      "status": "passed",
+      "durationMs": 436
+    },
+    {
+      "id": "typing-preserves-unicode-whitespace-tabs-and-newlines",
+      "name": "typing preserves Unicode, whitespace, tabs and newlines",
+      "status": "passed",
+      "durationMs": 2411
+    },
+    {
+      "id": "typing-leaves-the-clipboard-sequence-unchanged",
+      "name": "typing leaves the clipboard sequence unchanged",
+      "status": "passed",
+      "durationMs": 123
+    },
+    {
+      "id": "uia-inspection-verifies-the-complete-typed-value-without-ocr",
+      "name": "UIA inspection verifies the complete typed value without OCR",
+      "status": "passed",
+      "durationMs": 254
+    },
+    {
+      "id": "tap-refuses-a-disabled-exact-target-instead-of-its-enabled-substring",
+      "name": "tap refuses a disabled exact target instead of its enabled substring",
+      "status": "passed",
+      "durationMs": 199
+    },
+    {
+      "id": "a-named-button-click-reaches-the-fixture",
+      "name": "a named button click reaches the fixture",
+      "status": "passed",
+      "durationMs": 393
+    },
+    {
+      "id": "tap-considers-exact-duplicates-beyond-its-displayed-candidate-limit",
+      "name": "tap considers exact duplicates beyond its displayed candidate limit",
+      "status": "passed",
+      "durationMs": 277
+    },
+    {
+      "id": "observed-roles-resolve-cross-role-names-but-preserve-true-ambiguity-and-disabled-exact-matches",
+      "name": "observed roles resolve cross-role names but preserve true ambiguity and disabled exact matches",
+      "status": "passed",
+      "durationMs": 1632
+    },
+    {
+      "id": "tap-refuses-the-covered-control-but-can-select-the-owned-popup-itself",
+      "name": "tap refuses the covered control but can select the owned popup itself",
+      "status": "passed",
+      "durationMs": 1275
+    },
+    {
+      "id": "typed-flag-names-and-whitespace-remain-literal-text",
+      "name": "typed flag names and whitespace remain literal text",
+      "status": "passed",
+      "durationMs": 726
+    },
+    {
+      "id": "screenshot-returns-png-pixels",
+      "name": "screenshot returns PNG pixels",
+      "status": "passed",
+      "durationMs": 835
+    },
+    {
+      "id": "invalid-key-combinations-release-held-modifiers",
+      "name": "invalid key combinations release held modifiers",
+      "status": "passed",
+      "durationMs": 452
+    },
+    {
+      "id": "stop-removes-state-and-leaves-the-cursor-alone",
+      "name": "stop removes state and leaves the cursor alone",
+      "status": "passed",
+      "durationMs": 141
+    },
+    {
+      "id": "highlight-leaves-control-off-pointer-and-foreground-unchanged",
+      "name": "highlight leaves control off, pointer and foreground unchanged",
+      "status": "passed",
+      "durationMs": 4100
+    },
+    {
+      "id": "key-releases-still-work-after-control-stops",
+      "name": "key releases still work after control stops",
+      "status": "passed",
+      "durationMs": 769
+    },
+    {
+      "id": "read-only-inspection-bounds-values-and-hides-password-fields-without-starting-control",
+      "name": "read-only inspection bounds values and hides password fields without starting control",
+      "status": "passed",
+      "durationMs": 1049
+    },
+    {
+      "id": "conditional-waiting-observes-readiness-without-moving-the-pointer-or-starting-control",
+      "name": "conditional waiting observes readiness without moving the pointer or starting control",
+      "status": "passed",
+      "metrics": {
+        "waitChecks": 2,
+        "waitForReadyMs": 597
+      },
+      "durationMs": 2818
+    },
+    {
+      "id": "an-altered-click-target-during-countdown-receives-no-input",
+      "name": "an altered click target during countdown receives no input",
+      "status": "passed",
+      "durationMs": 7185
+    },
+    {
+      "id": "a-configured-one-second-countdown-completes-before-control-is-ready",
+      "name": "a configured one second countdown completes before control is ready",
+      "status": "passed",
+      "metrics": {
+        "configuredSeconds": 1,
+        "startupWithCountdownMs": 2551
+      },
+      "durationMs": 3427
+    },
+    {
+      "id": "stopping-during-the-countdown-never-reports-control-ready",
+      "name": "stopping during the countdown never reports control ready",
+      "status": "passed",
+      "durationMs": 1341
+    },
+    {
+      "id": "cancelling-indicator-startup-leaves-no-late-indicator-behind",
+      "name": "cancelling indicator startup leaves no late indicator behind",
+      "status": "passed",
+      "durationMs": 1104
+    },
+    {
+      "id": "a-stop-interrupts-text-within-the-current-chunk",
+      "name": "a stop interrupts text within the current chunk",
+      "status": "passed",
+      "detail": "33 ms from stop request to MCP refusal",
+      "metrics": {
+        "stopToRefusalMs": 33
+      },
+      "durationMs": 2833
+    },
+    {
+      "id": "mcp-cancellation-interrupts-input-and-releases-the-desktop",
+      "name": "MCP cancellation interrupts input and releases the desktop",
+      "status": "passed",
+      "detail": "63 ms from cancellation to cleanup",
+      "metrics": {
+        "cancelToCleanupMs": 63
+      },
+      "durationMs": 2813
+    },
+    {
+      "id": "cursor-replacement-is-opt-in-and-restored-on-stop",
+      "name": "cursor replacement is opt-in and restored on stop",
+      "status": "passed",
+      "durationMs": 3078
+    },
+    {
+      "id": "killing-an-indicator-refuses-input-and-repairs-its-hidden-cursor",
+      "name": "killing an indicator refuses input and repairs its hidden cursor",
+      "status": "passed",
+      "durationMs": 3027
+    },
+    {
+      "id": "a-stale-pid-record-cannot-kill-the-fixture",
+      "name": "a stale pid record cannot kill the fixture",
+      "status": "passed",
+      "durationMs": 802
+    },
+    {
+      "id": "another-mcp-client-cannot-take-or-stop-this-desktop-session",
+      "name": "another MCP client cannot take or stop this desktop session",
+      "status": "passed",
+      "durationMs": 6816
+    },
+    {
+      "id": "mcp-disconnect-stops-its-owned-indicator",
+      "name": "MCP disconnect stops its owned indicator",
+      "status": "passed",
+      "durationMs": 2285
+    }
+  ],
+  "finishedAt": "2026-12-16T15:57:15.120Z",
+  "durationMs": 70438,
+  "summary": {
+    "passed": 40,
+    "failed": 0
+  }
+}

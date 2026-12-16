@@ -26,7 +26,7 @@ import { ToolError } from './tool-error.js';
 import { describeImage, ensureVision, validateVisionQuestion } from './vision.js';
 import { DEFAULT_ANNOUNCE_SECONDS, parseAnnounceSeconds } from './settings.js';
 import { waitForControl } from './control-wait.js';
-import { backgroundImage, checkReference, checkTarget, parseBackground } from './background.js';
+import { backgroundImage, checkReference, checkTarget, isBrowserStart, isBrowserTarget, parseBackground } from './background.js';
 
 const MIN_SCREENSHOT_BYTES = 1024;
 const MIN_REGION_BYTES = 120;
@@ -487,6 +487,8 @@ async function runOverlay(args) {
 
 async function runBackground(args, { guard = '', mcp = false } = {}) {
   const task = parseBackground(args);
+  if (isBrowserStart(task.action) || isBrowserTarget(task.target))
+    throw new ToolError('browser sessions require the persistent MCP server');
   if (task.writes) requireIndicator(task.target);
   const result = await ps(['background', ...task.operands, guard], 15000);
   if (task.action === 'capture' && !mcp) {

@@ -96,7 +96,7 @@ export function createOpenCodeHooks({ owner, node, readOwner = indicatorOwner, s
       if (input.sessionID === session) await stopOwnedControl();
       if (!enabled) return;
       if (restricted) {
-        output.context.push('Background only. Use computer_background with the same window target, verify changes and stop computer_indicator. Never switch focus or send global input.');
+        output.context.push('Background only. Use computer_background bind for an inactive window or edge/chrome with url for an isolated page. Reuse target and refs. Stop closes the browser. Never switch focus or send global input.');
         return;
       }
       output.context.push('Desktop control: load opencode-computer-use before input if needed. Reuse the observed target pid; prefer targeted find/tap. Use find with details:true for field values; require valueStatus available and truncated false for an exact match. Use wait with text and pid for conditional readiness. Fall back to cropped OCR or vision. Reobserve after layout changes; inspect partial input before retrying. Keep related computer_* calls sequential, then stop computer_indicator before leaving the GUI. Physical ESC means stop and ask the user.');

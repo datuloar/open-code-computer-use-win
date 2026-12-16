@@ -1,6 +1,6 @@
 # OpenCode Validation
 
-Version 1.2.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
+Version 1.3.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
 `OPENCODE_CU_*` settings and its own Windows state and backend protocol.
 The OpenCode theme is the default for every entry point.
 
@@ -11,8 +11,11 @@ node src/verify.js
 node test/run.mjs
 node src/cli.js self-test
 node test/background-desktop.mjs
+node test/browser-desktop.mjs edge
+node test/browser-desktop.mjs chrome
 node test/opencode-smoke.mjs
 node test/opencode-smoke.mjs --background-only
+node test/opencode-smoke.mjs --background-only --browser
 ```
 
 Static and unit checks do not inject input. The desktop suite uses only its dedicated fixture
@@ -22,6 +25,62 @@ authorized provider usage and a visible fixture window.
 
 Physical ESC, elevated input, secure desktop and additional monitors are separate checks.
 Source comparisons do not establish task win rates against other products.
+
+## Version 1.3.0 on December 16, 2026
+
+The contract check and 90 unit tests passed on Windows with Node.js 24.19.0.
+The full MCP catalog has 18 tools in 6,894 UTF-8 bytes.
+
+### Real applications
+
+The [native app observations](https://github.com/datuloar/open-code-computer-use-win/blob/v1.3.0/docs/benchmarks/2026-12-16-v1.3.0-native.json)
+cover separate test instances. In 7-Zip File Manager 26.06 the agent selected two rows in
+a disposable ZIP and checked the selected state after each action. In a separate run it
+replaced the address with Unicode text, appended text and restored the original address
+without pressing Enter. Windows Character Map refused Select before dispatch. The test
+confirmed the field was unchanged, toggled Advanced view twice and verified restoration.
+
+Neither target received focus in 1,965 samples during MCP work. The foreground changed
+five times among other windows. The clipboard sequence stayed unchanged through closure.
+Launching native applications can take focus before the agent starts. This happened at
+7-Zip startup in the address test and in an earlier, interrupted Character Map test.
+The address test kept another editor focused for 101 simulated typing updates.
+
+### Chrome and Edge
+
+The browser tests use the installed Windows browsers with a local HTTP page and an MCP
+connection. They request the clipboard permission states without reading or writing any
+clipboard contents. An independent monitor samples the foreground window handle and clipboard
+sequence number throughout each test. Sampling can miss a very brief focus change.
+
+| Browser | Checks passed | Samples | Focus changes | Clipboard changes |
+|---|---:|---:|---:|---:|
+| [Microsoft Edge 159.0.4402.55](https://github.com/datuloar/open-code-computer-use-win/blob/v1.3.0/docs/benchmarks/2026-12-16-v1.3.0-edge.json) | 9 | 1,061 | 0 | 0 |
+| [Google Chrome 159.0.8154.59](https://github.com/datuloar/open-code-computer-use-win/blob/v1.3.0/docs/benchmarks/2026-12-16-v1.3.0-chrome.json) | 9 | 974 | 0 | 0 |
+
+Both browsers denied clipboard permissions. Checks covered Unicode text, button results,
+pixel clicks, option selection, checkbox state, password protection, concurrent edits, stale
+frames and refs, cancellation during navigation and temporary profile removal. An earlier
+run recorded foreground changes and failed. The table shows the completed repeat runs.
+
+### Desktop tests
+
+The [two-window suite](https://github.com/datuloar/open-code-computer-use-win/blob/v1.3.0/docs/benchmarks/2026-12-16-v1.3.0-background.json)
+passed 16 checks. The foreground editor completed 189 simulated typing updates with no
+deactivation, pointer displacement or clipboard sequence change. The covered window
+received two list selections. Its test Copy button was never invoked. An earlier interrupted
+run failed and was retained locally.
+
+The [foreground suite](https://github.com/datuloar/open-code-computer-use-win/blob/v1.3.0/docs/benchmarks/2026-12-16-v1.3.0-opencode.json)
+passed 40 checks on its dedicated test window. It covered countdown, ownership, stale targets,
+cancellation and cursor restoration. Physical ESC remains a separate human check.
+
+### OpenCode integration
+
+OpenCode 1.18.25 used a local model fixture in [Both](https://github.com/datuloar/open-code-computer-use-win/blob/v1.3.0/docs/benchmarks/2026-12-16-v1.3.0-smoke.json)
+and [BackgroundOnly](https://github.com/datuloar/open-code-computer-use-win/blob/v1.3.0/docs/benchmarks/2026-12-16-v1.3.0-smoke-background.json).
+The restricted run started Edge, appended text, verified the field and stopped before the
+next tool. Both runs checked skill discovery and mode-specific instructions.
 
 ## Version 1.2.0 on December 16, 2026
 

@@ -124,11 +124,12 @@ $sources = @(
     'ControlAction',
     'BackgroundWindow',
     'BackgroundAction',
+    'ListSelection',
     'WindowMessages',
     'ControlState'
 )
 $source = ($sources | ForEach-Object { Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot "csharp\$_.cs") }) -join "`n"
-Add-Type -TypeDefinition $source -ReferencedAssemblies System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes, WindowsBase
+Add-Type -TypeDefinition $source -ReferencedAssemblies System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes, WindowsBase, Accessibility
 [OpenCodeCu.Native]::EnableDpiAwareness()
 
 $FreshSeconds = 5
@@ -363,6 +364,7 @@ function Get-ActionLabel {
     switch ($Command) {
         'shot' { return 'screenshot' }
         'background' { return "$x" }
+        'browser-ready' { return 'browser' }
         'move' { return "move $x,$y" }
         'click' {
             $mode = if (Arg 2) { Arg 2 } else { 'left' }
@@ -419,6 +421,11 @@ function Invoke-Dispatch {
     if ($label) { [OpenCodeCu.StateFiles]::Write($actionFile, $label) }
 
     switch ($Command) {
+        'browser-ready' {
+            if ((Arg 0) -cnotmatch '^(edge|chrome):[0-9a-f]{32}$') { throw 'invalid browser target' }
+            [OpenCodeCu.StateFiles]::RequireInput((Arg 0))
+            Write-Output 'READY'
+        }
         { $_ -in @('background', 'background-check') } {
             Write-Output ([OpenCodeCu.BackgroundAction]::Run([string[]]$script:operands, ($Command -eq 'background-check')))
         }
@@ -677,7 +684,7 @@ function Invoke-Dispatch {
                 if ($Quiet) { $arguments += '-Quiet' }
                 if ($HideCursor) { $arguments += '-HideCursor' }
                 if ($BackgroundTarget) {
-                    if ($BackgroundTarget -cnotmatch '^-?\d+:\d+:\d+$') { throw 'invalid background target' }
+                    if ($BackgroundTarget -cnotmatch '^(-?\d+:\d+:\d+|(edge|chrome):[0-9a-f]{32})$') { throw 'invalid background target' }
                     $arguments += @('-BackgroundTarget', $BackgroundTarget)
                 }
                 $indicatorProcess = Start-Process powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru

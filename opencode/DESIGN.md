@@ -66,6 +66,10 @@ its content visible. The guide has no animation or clickable surface.
 
 ### Background indicator and setup
 
+- Isolated browser sessions use the existing countdown, status panel and ESC label. The
+  process label becomes Edge (isolated) or Chrome (isolated). The session has no desktop
+  pointer marker. Only window and browser actions share this indicator.
+
 - Legibility PASS. Rendered the C# panel at 100%, 150% and 200%. The regular width shows
   Background, the process name and PID. At 360 design units the short title keeps the
   countdown and ESC visible. The preview in `docs/background-indicator.png` uses sample data.

@@ -1,0 +1,24 @@
+{
+  "version": "1.3.0",
+  "sourceSha256": "54b4983e7d5d4828365ca992f6f96ee8b2ef52154e6e938683b3f7600f993465",
+  "status": "passed",
+  "checks": [
+    "reject a foreground target before starting control",
+    "reject a clipboard command before dispatch",
+    "bind, read and refuse protected, read-only and stale targets without input",
+    "capture the covered window through PrintWindow",
+    "preserve a concurrent edit made during the countdown and stop explicitly",
+    "set, append and read exact Unicode through a five-second gated session",
+    "write and clear a single-line field with UI Automation readback",
+    "block foreground input, screen capture, cursor changes and rebinding",
+    "toggle a covered control and read its state",
+    "select two list rows without moving foreground focus",
+    "invoke a covered button in exactly one process",
+    "deliver window-local click, drag and navigation without global input",
+    "reject stale pixels and stale element references",
+    "foreground typing simulation, focus, pointer and clipboard stay independent",
+    "switching back to the target closes the gate",
+    "stop removes the window binding"
+  ],
+  "foregroundUpdates": 189
+}

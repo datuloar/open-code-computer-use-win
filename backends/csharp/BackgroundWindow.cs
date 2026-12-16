@@ -6,12 +6,18 @@ public sealed class BackgroundWindow
     public readonly IntPtr Handle;
     public readonly int Pid;
     public readonly AutomationElement Root;
+    public readonly string ProcessName;
+    public readonly bool Chromium;
 
     private BackgroundWindow(AutomationElement window)
     {
         Root = UiTree.Usable(window);
         Handle = UiTree.Handle(window);
         Pid = window.Current.ProcessId;
+        using (Process process = Process.GetProcessById(Pid)) ProcessName = process.ProcessName.ToLowerInvariant();
+        Chromium = ProcessName == "msedge" || ProcessName == "chrome" || ProcessName == "brave" ||
+            ProcessName == "chromium" || ProcessName == "vivaldi" || ProcessName == "opera" ||
+            (Root.Current.ClassName ?? "").StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal);
         Target = UiTree.WindowKey(window);
         Validate(false);
     }
@@ -55,8 +61,7 @@ public sealed class BackgroundWindow
 
     public string Label()
     {
-        using (Process process = Process.GetProcessById(Pid))
-            return PanelRenderer.Shorten(process.ProcessName, 22) + " (" + Pid + ")";
+        return PanelRenderer.Shorten(ProcessName, 22) + " (" + Pid + ")";
     }
 
     public bool Inactive()
@@ -91,6 +96,25 @@ public sealed class BackgroundWindow
         if (child == IntPtr.Zero || Native.GetWindowThreadProcessId(child, out pid) == 0 ||
             pid != Pid || Native.GetAncestor(child, Native.GA_ROOT) != Handle)
             throw new InvalidOperationException("native control left the bound window");
+    }
+
+    public void CheckAction(string action)
+    {
+        if (ProcessName == "charmap" && action != "toggle")
+            throw new InvalidOperationException("Character Map selection can change the system clipboard; only toggle and observation are available");
+        if (Chromium)
+            throw new InvalidOperationException("this Chromium window may take focus; use background action edge or chrome with url for an isolated page");
+    }
+
+    public void CheckClipboard(uint sequence)
+    {
+        if (Native.GetClipboardSequenceNumber() == sequence) return;
+        uint owner;
+        if (Native.GetWindowThreadProcessId(Native.GetClipboardOwner(), out owner) != 0 && owner != Pid) return;
+        string client = Environment.GetEnvironmentVariable("OPENCODE_CU_OWNER") ?? "";
+        if (StateFiles.Read(StateFiles.Mode) == "background " + Target && StateFiles.Read(StateFiles.Owner) == client)
+            StateFiles.Write(StateFiles.Stop, "owner " + client);
+        throw new InvalidOperationException("clipboard sequence changed during the action; session stopped without reading or restoring clipboard data");
     }
 
     public void CheckNode(UiTree.Node node)

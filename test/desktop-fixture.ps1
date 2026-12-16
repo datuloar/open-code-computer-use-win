@@ -36,6 +36,24 @@ if ($BackgroundFixture) {
     $single.Location = New-Object Drawing.Point(285, 54)
     $single.Size = New-Object Drawing.Size(210, 26)
     $form.Controls.Add($single)
+    $edit.Width = 626
+    $list = New-Object System.Windows.Forms.ListView
+    $list.Location = New-Object Drawing.Point(670, 100)
+    $list.Size = New-Object Drawing.Size(240, 160)
+    $list.AccessibleName = 'Sample list'
+    $list.View = 'Details'
+    $list.FullRowSelect = $true
+    [void]$list.Columns.Add('Name', 210)
+    [void]$list.Items.Add('Item Alpha')
+    [void]$list.Items.Add('Item Beta')
+    $form.Controls.Add($list)
+    $copy = New-Object System.Windows.Forms.Button
+    $copy.Text = 'Copy'
+    $copy.AccessibleName = 'Copy'
+    $copy.Location = New-Object Drawing.Point(670, 290)
+    $copy.Size = New-Object Drawing.Size(180, 36)
+    $copy.Add_Click({ [IO.File]::WriteAllText((Join-Path $Folder 'copy-attempt.txt'), 'unexpected') })
+    $form.Controls.Add($copy)
 }
 if ($Companion) {
     $form.BackColor = [Drawing.Color]::FromArgb(45, 70, 105)
