@@ -1,4 +1,5 @@
 import { ToolError } from './tool-error.js';
+import { tabActions } from './extension/tab-policy.js';
 
 const reads = new Set(['bind', 'tree', 'inspect', 'capture']);
 export const isTabStart = action => action === 'edge_tab' || action === 'chrome_tab';
@@ -32,6 +33,7 @@ const fields = {
   capture: ['target'],
   inspect: ['target', 'ref'],
   invoke: ['target', 'ref'],
+  follow: ['target', 'ref'],
   set: ['target', 'ref', 'value'],
   append: ['target', 'ref', 'value'],
   toggle: ['target', 'ref'],
@@ -84,7 +86,9 @@ export function parseBackground([action, ...args]) {
   if (input.target) checkTarget(input.target);
   if (input.url) browserUrl(input.url);
   if (isTabStart(action)) tabOrigin(input.url);
-  if (input.target?.includes('_tab:') && !['tree', 'inspect', 'set', 'append', 'select', 'toggle', 'invoke', 'scroll', 'expand', 'collapse'].includes(action))
+  if (action === 'follow' && !input.target?.includes('_tab:'))
+    throw new ToolError('follow requires a shared tab and a hyperlink ref');
+  if (input.target?.includes('_tab:') && !tabActions.has(action))
     throw new ToolError('shared tabs allow only tree, inspect and supported ref actions');
   if (action === 'select' && Object.hasOwn(input, 'value') && (!isBrowserTarget(input.target) || !input.value.trim()))
     throw new ToolError('only browser lists accept a nonempty option label');

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { requireIndicator } from './backend.js';
 import { backgroundCli, isBrowserTarget, tabOrigin } from './background.js';
+import { tabActions } from './extension/tab-policy.js';
 import { channelName, decoder, extensionId, frameMessage, slotName, slots, slotTime } from './tab-protocol.js';
 
 if (process.platform !== 'win32' || process.argv[2] !== 'chrome-extension://' + extensionId + '/') process.exit(1);
@@ -39,7 +40,7 @@ function receive(message) {
     setInterval(check, 150).unref();
   }
   if (message.owner !== process.env.OPENCODE_CU_OWNER || message.target !== target ||
-      message.task.target !== target || !['tree', 'inspect', 'set', 'append', 'select', 'toggle', 'invoke', 'scroll', 'expand', 'collapse'].includes(message.task.action))
+      message.task.target !== target || !tabActions.has(message.task.action))
     return stop();
   backgroundCli(message.task);
   check();

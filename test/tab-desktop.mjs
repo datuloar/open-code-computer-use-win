@@ -33,6 +33,9 @@ function pass(name) {
 const live = process.argv.includes('--live');
 const session = randomUUID();
 let authenticated = false;
+let arrivals = 0;
+let loading;
+let imageRequest;
 const http = createServer((request, response) => {
   if (request.url === '/') {
     response.writeHead(302, { 'Set-Cookie': 'trial=' + session + '; HttpOnly; SameSite=Strict; Path=/', Location: '/account' });
@@ -44,7 +47,33 @@ const http = createServer((request, response) => {
     return response.end('<!doctype html><title>Signed in</title><input aria-label="Note" value="Draft">' +
       '<input type="password" aria-label="Secret" value="private-test"><input autocomplete="one-time-code" aria-label="Code" value="000000">' +
       '<button onclick="this.textContent=&quot;Wrong&quot;">Copy</button><button onclick="this.textContent=&quot;Done&quot;">Check</button>' +
-      '<a href="https://example.org/" target="_blank">External</a>');
+      '<a href="https://example.org/">External</a><a href="/detail" target="_blank">Popup</a>' +
+      '<a href="/detail" download>File</a><a href="mailto:test@example.org">Mail</a>' +
+      '<a href="detail" id="changed">Changed</a><a href="#section">Jump</a>' +
+      '<h2 id="section">Section</h2><a href="/detail?sample=1" onclick="return false">Details</a>');
+  }
+  if (request.url === '/detail?sample=1' && request.headers.cookie === 'trial=' + session) {
+    arrivals++;
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return response.end('<!doctype html><title>Details</title><input aria-label="Note" value="New">' +
+      '<a href="/final">Final</a><img src="/waiting-image" width="1" height="1">');
+  }
+  if (request.url === '/waiting-image') {
+    imageRequest = response;
+    return;
+  }
+  if (request.url === '/final' && request.headers.cookie === 'trial=' + session) {
+    arrivals++;
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return response.end('<!doctype html><title>Final</title><input aria-label="Note" value="Last"><a href="/slow">Slow</a>');
+  }
+  if (request.url === '/slow' && request.headers.cookie === 'trial=' + session) {
+    loading = response;
+    return;
+  }
+  if (request.url === '/redirect') {
+    response.writeHead(302, { Location: '/unexpected' });
+    return response.end();
   }
   response.writeHead(404);
   response.end();
@@ -93,17 +122,25 @@ async function start(fixture) {
   assert(target?.startsWith(action + ':'));
   assert(Date.now() - time >= 5000 && indicatorOwner() === owner && indicatorMode() === 'background ' + target);
   const bg = (action, extra = {}, refuse) => call({ action, target, ...extra }, refuse);
-  function ref(pattern) {
-    const line = tree.split('\n').find(row => pattern.test(row));
+  function ref(pattern, source = tree) {
+    const line = source.split('\n').find(row => pattern.test(row));
     assert(line, 'missing ' + pattern);
     return /\[([^\]]+)\]/.exec(line)[1];
   }
   const inspect = async ref => JSON.parse(await bg('inspect', { ref }));
-  return { tree, bg, ref, inspect };
+  async function follow(pattern, source = tree) {
+    const next = await bg('follow', { ref: ref(pattern, source) });
+    assert(next.startsWith('TARGET ' + target + '\nFOLLOWED\nTREE '), 'expected a fresh tree with the same session target');
+    assert.equal(indicatorMode(), 'background ' + target);
+    assert.equal(indicatorOwner(), owner);
+    return next;
+  }
+  return { tree, bg, ref, inspect, follow };
 }
 
-async function stillHidden(fixture) {
-  assert(await fixture.read('document.hidden && !document.hasFocus() && window.fixtureFocus === 0'));
+async function stillHidden(page) {
+  assert(await page.read('document.hidden && !document.hasFocus() && window.fixtureFocus === 0'));
+  assert(await fixture.unchanged(), 'a tab became active or a new tab opened');
 }
 
 try {
@@ -114,7 +151,7 @@ try {
   await call({ action, url: 'https://wrong.example.org' }, /no matching share/);
   assert(!indicatorIsUp());
   pass('reject an active tab and a different origin before control starts');
-  const { tree, bg, ref, inspect } = await start(account);
+  const { tree, bg, ref, inspect, follow } = await start(account);
   assert(tree.includes('Signed in') && !tree.includes('private-test') && !tree.includes('000000'));
   const note = ref(/Edit "Note"/);
   assert.equal((await inspect(note)).value, 'Draft');
@@ -133,12 +170,47 @@ try {
   assert(await account.read('document.querySelector("button").textContent==="Copy"'));
   pass('block clipboard commands, password and code access, external links, navigation and screenshots');
   await bg('invoke', { ref: ref(/Button "Check"/) });
-  assert((await bg('tree')).includes('Done'));
+  const updated = await bg('tree');
+  assert(updated.includes('Done'));
   await stillHidden(account);
+  for (const [pattern, error] of [[/Hyperlink "External"/, /shared origin/], [/Hyperlink "Mail"/, /shared origin/],
+    [/Hyperlink "Popup"/, /popups/], [/Hyperlink "File"/, /downloads/]]) {
+    await bg('follow', { ref: ref(pattern, updated) }, error);
+  }
+  const changed = ref(/Hyperlink "Changed"/, updated);
+  await account.read('document.getElementById("changed").href="/final"');
+  await bg('follow', { ref: changed }, /stale/);
+  await bg('follow', { ref: note }, /visible hyperlink/);
+  assert.equal(arrivals, 0);
+  await stillHidden(account);
+  pass('refuse external, special, popup, download, changed and non-link refs without opening tabs');
+  const section = await follow(/Hyperlink "Jump"/, updated);
+  assert(await account.read('location.hash==="#section"'));
+  await bg('inspect', { ref: note }, /stale/);
+  await stillHidden(account);
+  pass('follow a fragment and invalidate old refs without switching tabs');
+  const details = await follow(/Hyperlink "Details"/, section);
+  assert(details.includes('TREE Details') && !details.includes('sample=1'));
+  await until(() => !!imageRequest, 'slow image request');
+  assert(await account.read('document.readyState==="interactive"'));
+  assert.equal(arrivals, 1);
+  await bg('inspect', { ref: ref(/Edit "Note"/, section) }, /stale/);
+  const fresh = ref(/Edit "Note"/, details);
+  assert.equal((await inspect(fresh)).value, 'New');
+  await bg('append', { ref: fresh, value: ' checked' });
+  assert.equal((await inspect(fresh)).value, 'New checked');
+  imageRequest.writeHead(204);
+  imageRequest.end();
+  await stillHidden(account);
+  const finalPage = await follow(/Hyperlink "Final"/, details);
+  assert.equal((await inspect(ref(/Edit "Note"/, finalPage))).value, 'Last');
+  assert.equal(arrivals, 2);
+  await stillHidden(account);
+  pass('follow two authenticated documents on one grant and edit while an image is pending');
   await activate(account.targetId);
   await until(() => !indicatorIsUp() && !indicatorMode(), 'automatic stop');
   await bg('append', { ref: note, value: 'forbidden' }, /unknown browser session|ended/);
-  assert(await account.read('document.querySelector("input").value==="Draft Проверено"'));
+  assert(await account.read('document.querySelector("input").value==="Last"'));
   pass('return to the tab to revoke access and reject a stale session');
   await share(local + '/', account);
   const pending = call({ action, url: local }, /no matching share|shared tab changed|tab sharing ended/);
@@ -146,8 +218,26 @@ try {
   await activate(account.targetId);
   await pending;
   await until(() => !indicatorIsUp() && !indicatorMode(), 'countdown cancellation');
-  assert(await account.read('document.querySelector("input").value==="Draft Проверено"'));
+  assert(await account.read('document.querySelector("input").value==="Last"'));
   pass('revoke during countdown before the first page read');
+  await share(local + '/', account);
+  const interrupted = await start(account);
+  const inflight = interrupted.bg('follow', { ref: interrupted.ref(/Hyperlink "Slow"/) }, /ended|closed/);
+  await until(() => !!loading, 'in-flight navigation');
+  await activate(account.targetId);
+  await inflight;
+  await until(() => !indicatorIsUp() && !indicatorMode(), 'release during navigation');
+  loading.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  loading.end('<!doctype html><title>Slow</title><a href="/redirect">Redirect</a>');
+  await until(() => account.read('document.title==="Slow"'), 'original browser request to finish');
+  await interrupted.bg('tree', {}, /unknown browser session|ended/);
+  pass('revoke access while a page loads and keep it revoked after the response');
+  await share(local + '/', account);
+  const redirected = await start(account);
+  await redirected.bg('follow', { ref: redirected.ref(/Hyperlink "Redirect"/) }, /ended|closed/);
+  await until(() => !indicatorIsUp() && !indicatorMode(), 'redirect stop');
+  await stillHidden(account);
+  pass('release the share if a link redirects to an unexpected page');
   if (live) {
     const selenium = await share('https://www.selenium.dev/selenium/web/web-form.html');
     const form = await start(selenium);
@@ -160,13 +250,18 @@ try {
     await form.bg('set', { ref: field, value: original });
     assert.equal((await form.inspect(field)).value, original);
     await form.bg('invoke', { ref: form.ref(/Button "Submit"/) }, /form submission/);
+    const index = await form.follow(/Hyperlink "Return to index"/, await form.bg('tree'));
+    assert(index.includes('TREE Index of Available Pages'));
+    assert(await selenium.read('location.pathname.endsWith("/index.html")'));
     await stop();
     await until(async () => await fixture.badge() === '', 'toolbar stop');
     await stillHidden(selenium);
-    pass('selenium.dev web form edit, verify and restore without submission or tab activation');
-    const site = await share('https://the-internet.herokuapp.com/checkboxes');
+    pass('selenium.dev edit, verify, restore and follow Return to index without submitting the form');
+    const site = await share('https://the-internet.herokuapp.com/');
     const check = await start(site);
-    const box = check.ref(/CheckBox /);
+    const boxes = await check.follow(/Hyperlink "Checkboxes"/);
+    assert(await site.read('location.pathname==="/checkboxes"'));
+    const box = check.ref(/CheckBox /, boxes);
     const initial = (await check.inspect(box)).toggle;
     assert.equal(initial, 'Off');
     await check.bg('toggle', { ref: box });
@@ -176,7 +271,18 @@ try {
     assert.equal((await check.inspect(box)).toggle, initial);
     await stop();
     await stillHidden(site);
-    pass('the-internet.herokuapp.com toggle, verify and restore in a second inactive site');
+    pass('the-internet.herokuapp.com follow Checkboxes, toggle, verify and restore without activation');
+    const books = await share('https://books.toscrape.com/');
+    const catalog = await start(books);
+    const travel = await catalog.follow(/Hyperlink "Travel"/);
+    assert(await books.read('document.querySelector("h1").textContent.trim()==="Travel"'));
+    await stillHidden(books);
+    const product = await catalog.follow(/Hyperlink "It.s Only the Himalayas"/, travel);
+    assert(product.includes('Himalayas'));
+    assert(await books.read('document.querySelector("h1").textContent.includes("Himalayas")'));
+    await stillHidden(books);
+    await stop();
+    pass('books.toscrape.com open the Travel category and a book page in one shared tab');
   }
   await fixture.close();
   assert.equal(remaining().length, 0);

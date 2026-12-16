@@ -47,7 +47,7 @@ async function stopOwnedIndicator() {
 }
 
 const INSTRUCTIONS =
-  'For concurrent work use background bind with pid, edge/chrome with url for a temporary browser or edge_tab/chrome_tab with the exact HTTPS origin of a user-shared tab. Reuse target and refs. Never fall back to foreground input. ' +
+  'For concurrent work use background bind with pid, edge/chrome with url for a temporary browser or edge_tab/chrome_tab with the exact HTTPS origin of a user-shared tab. Use follow with a same-origin hyperlink ref, keep the target and use the fresh refs. Never fall back to foreground input. ' +
   'Windows desktop control. Use physical screen pixels. Read first. ui_tree/find list controls, ' +
   'read_text is OCR; see gives local visual answers as text even to non-vision models. Act with tap ' +
   '(by name) or click (by point), then read again to verify. Input tools start the on-screen ' +
@@ -116,7 +116,7 @@ function controlCli(action, args) {
 export const TOOLS = [
   {
     name: 'background',
-    description: 'Bind inactive pid. For web use edge/chrome with url, or edge_tab/chrome_tab with shared HTTPS origin as url. Reuse target and ref. Stop when done.',
+    description: 'Bind inactive pid. Use edge/chrome with url or edge_tab/chrome_tab with shared origin as url. Follow a same-origin link via follow + target + ref. Use new refs. Stop when done.',
     inputSchema: schema({
       action: { type: 'string', enum: backgroundActions }, ...target, target: { type: 'string' },
         url: { type: 'string', maxLength: 4096 },
@@ -520,7 +520,7 @@ export async function handle(message) {
         protocolVersion: PROTOCOLS.includes(requested) ? requested : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'opencode-computer-use', version: VERSION },
-        instructions: BACKGROUND_ONLY ? 'Background only. Bind inactive pid, use edge/chrome with url for isolation, or edge_tab/chrome_tab with the shared HTTPS origin as url. Verify changes and stop the indicator. Never switch focus.' : INSTRUCTIONS,
+        instructions: BACKGROUND_ONLY ? 'Background only. Bind inactive pid, use edge/chrome with url for isolation, or edge_tab/chrome_tab with the shared HTTPS origin as url. Use follow with the link ref, then use fresh refs. Verify and stop. Never switch focus.' : INSTRUCTIONS,
       });
     }
     case 'ping':

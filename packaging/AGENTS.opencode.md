@@ -18,7 +18,7 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
 | `src/settings.js` | Countdown default and duration validation |
 | `src/backend.js`, `src/host.js` | Process transport, state files and warm backend |
 | `src/browser-session.js`, `src/chromium-pipe.js` | Isolated Chrome and Edge sessions and private pipe |
-| `src/extension/`, `src/tab-session.js`, `src/tab-host.js`, `src/tab-protocol.js` | User-shared tab, native messaging and document-bound web controls |
+| `src/extension/`, `src/tab-session.js`, `src/tab-host.js`, `src/tab-protocol.js` | User-shared tab, same-origin links, native messaging and document-bound controls |
 | `install-tabs.ps1`, `bin/opencode-cu-tab.cmd` | Per-user Chrome and Edge host registration and launcher |
 | `backends/windows.ps1` | Windows dispatch, indicator and elevated broker |
 | `backends/csharp/` | C# 5 input, UI Automation and indicator implementation |
@@ -80,6 +80,10 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
   fixed isolated-world controls. Preserve document ID, origin, inactive state, countdown,
   owner checks and revocation when the tab becomes active. Do not add persistent site
   permissions, read cookies or use personal debugging endpoints. Stop leaves the tab open.
+- Shared-tab `follow` accepts a hyperlink ref only. Check the original document, resolved
+  address, target, visibility and exact origin before dispatch. Replace the document binding
+  only after the expected page loads in the inactive tab. Discard old refs even on fragments.
+  Leave redirects, unrelated navigation and interrupted loads revoked. Never replay a link.
 - Configuration changes preserve unrelated settings and create backups. Do not print or package
   user configs, credentials, machine paths, screenshots of user apps or optional vision weights.
 - The package builder copies only its allowlist, rejects symlinks, and refuses an existing output

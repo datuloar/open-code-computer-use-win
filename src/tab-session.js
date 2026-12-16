@@ -29,7 +29,7 @@ class TabChannel {
   async send(owner, target, task) {
     if (this.pending || this.ended || !this.socket) throw new ToolError('shared tab busy or closed');
     const data = frameMessage({ id: ++this.sequence, owner, target, task, until: Date.now() + 3000 });
-    const timer = setTimeout(() => this.close(), 5500);
+    const timer = setTimeout(() => this.close(), task.action === 'follow' ? 17000 : 5500);
     try {
       return await new Promise((resolve, reject) => {
         this.pending = { resolve, reject };
@@ -64,7 +64,7 @@ export class TabSession extends BrowserSession {
     this.check(signal);
     if (typeof result.error === 'string') throw new ToolError(result.error);
     if (typeof result.text !== 'string') throw new ToolError('invalid shared tab response');
-    const prefix = task.action === 'tree' ? 'TARGET ' + this.target + '\n' : '';
+    const prefix = task.action === 'tree' || task.action === 'follow' ? 'TARGET ' + this.target + '\n' : '';
     return { content: [{ type: 'text', text: prefix + result.text }] };
   }
 }

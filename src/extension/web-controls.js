@@ -2,7 +2,7 @@ export function webControls(input, share = null) {
   const { action, ref, value } = input;
   const fail = (error) => ({ error });
   if (!['http:', 'https:'].includes(location.protocol)) return fail('not a web document');
-  if (share && (window !== window.top || location.origin !== share.origin || !document.hidden ||
+  if (share && (window !== window.top || location.origin !== share.origin || location.href !== share.url || !document.hidden ||
       document.hasFocus() || document.prerendering || Date.now() >= share.until ||
       globalThis.openCodeWindow?.key !== share.key)) return { revoked: true };
   if (share && navigator.userActivation?.isActive) return fail('wait for the previous user gesture to expire');
@@ -40,7 +40,8 @@ export function webControls(input, share = null) {
       width: Math.round(rect.width), height: Math.round(rect.height) };
   }
   const signature = (el, info) => JSON.stringify([info, location.href, el.type, el.id, el.getAttribute('href'),
-    el.getAttribute('name'), el.getAttribute('formaction'), el.form?.action, el.type === 'password']);
+    el.getAttribute('name'), el.getAttribute('formaction'), el.form?.action, el.type === 'password',
+    el instanceof HTMLAnchorElement ? [el.href, el.target, el.hasAttribute('download'), document.querySelector('base[target]')?.target] : null]);
   const fieldValue = el => {
     if (protectedField(el)) return null;
     if (el instanceof HTMLSelectElement && !el.multiple) return el.selectedOptions[0]?.label ?? '';
@@ -94,15 +95,33 @@ export function webControls(input, share = null) {
       toggle: info.role === 'CheckBox' ? (el.checked || el.getAttribute('aria-checked') === 'true' ? 'On' : 'Off') : null,
       selected: info.role === 'RadioButton' ? !!el.checked : null }) };
   }
+  if (share && action === 'follow' && el.matches('a[download]')) return fail('downloads are unavailable in shared tabs');
   if (!info.enabled || protectedField(el) || el.matches('input[type=file],input[type=hidden],input[type=reset],a[download]') ||
       el.control?.matches('input[type=password],input[type=file]')) return fail('protected or disabled browser control');
   if (share) {
+    if (action === 'follow') {
+      if (!(el instanceof HTMLAnchorElement) || !el.getAttribute('href')?.trim() ||
+          info.role !== 'Hyperlink' || info.width < 1 || info.height < 1)
+        return fail('follow needs a visible hyperlink ref from this page');
+      const target = el.getAttribute('target') ?? document.querySelector('base[target]')?.target ?? '';
+      if ((target && target.toLowerCase() !== '_self') || el.hasAttribute('download') ||
+          el.matches('[ping],[attributionsrc],[aria-haspopup=true]'))
+        return fail('only direct links in this tab are supported, without downloads or popups');
+      const href = el.href;
+      if (href === location.href) return fail('this link already points to the current page');
+      if (!share.destination) return { candidate: href };
+      if (href !== share.destination || el.origin !== share.origin || el.username || el.password ||
+          !['https:', 'http:'].includes(el.protocol))
+        return fail('the requested link changed or left the shared site');
+      location.assign(href);
+      return { started: true };
+    }
     if (!['set', 'append', 'select', 'toggle', 'invoke', 'scroll', 'expand', 'collapse'].includes(action))
       return fail('shared tabs require a supported control ref');
     const link = el.closest('a[href],area[href]');
     if (link || el.hasAttribute('formtarget') || el.hasAttribute('popovertarget') ||
         (el.form && ['submit', 'image'].includes(el.type)) || el.closest('[download]'))
-      return fail('navigation, downloads and form submission are unavailable in shared tabs');
+      return fail('use follow for same-site link navigation. Downloads and form submission are unavailable in shared tabs');
     if (/(?:copy|paste|cut\b|clipboard|upload|download|print\b|share\b|копир|вставить|вырезать|буфер|скачать|загрузить|печать|поделиться)/iu
         .test([info.name, el.title, el.id, el.getAttribute('aria-label')].join(' ')))
       return fail('clipboard and system commands are unavailable in shared tabs');

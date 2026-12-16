@@ -1,8 +1,8 @@
 import { webControls } from './web-controls.js';
+import { tabActions, withinOrigin, samePage } from './tab-policy.js';
 
-const title = 'Share this tab with OpenCode, then switch tabs';
+const title = 'Share this tab and same-site links with OpenCode. Switch tabs to start.';
 const host = 'win.opencode.computer_use';
-const allowed = new Set(['tree', 'inspect', 'set', 'append', 'select', 'toggle', 'invoke', 'scroll', 'expand', 'collapse']);
 let current;
 
 function badge(text, message, color = '#165D48') {
@@ -19,15 +19,88 @@ function release(s, reason) {
   if (s.doc) chrome.scripting.executeScript({
     target: { tabId: s.id, documentIds: [s.doc] }, world: 'ISOLATED',
     func: key => {
-      if (globalThis.openCodeWindow?.key === key) globalThis.openCodeWindow = undefined;
+      if (globalThis.openCodeWindow?.key === key) globalThis.openCodeWindow.cleanup();
     }, args: [s.key],
   }).catch(() => {});
   badge(reason ? '!' : '', reason || title, '#A32A21');
 }
 
+function bound(s, tab) {
+  return s === current && tab.id === s.id && tab.windowId === s.window && !tab.incognito &&
+    !tab.discarded && !tab.frozen && withinOrigin(tab.url, s.origin);
+}
+
 function check(s, tab) {
-  return s === current && tab.id === s.id && !tab.incognito && !tab.discarded && !tab.frozen &&
-    !tab.pendingUrl && tab.url && new URL(tab.url).origin === s.origin;
+  return bound(s, tab) && !tab.pendingUrl && tab.url === s.url;
+}
+
+async function bindDocument(s, url, initial) {
+  const key = crypto.randomUUID();
+  const [frame] = await chrome.scripting.executeScript({
+    target: { tabId: s.id, frameIds: [0] }, world: 'ISOLATED', injectImmediately: !initial,
+    func: (origin, href, key, initial) => {
+      if (window !== window.top || location.origin !== origin || location.href !== href || document.prerendering ||
+          (!initial && (!document.hidden || document.hasFocus()))) return false;
+      if (!initial && document.readyState === 'loading') return 'loading';
+      globalThis.openCodeWindow?.cleanup?.();
+      const cleanup = () => {
+        if (globalThis.openCodeWindow?.key === key) globalThis.openCodeWindow = undefined;
+        window.removeEventListener('pagehide', cleanup);
+        document.removeEventListener('visibilitychange', visible);
+      };
+      const visible = () => { if (!document.hidden) cleanup(); };
+      globalThis.openCodeWindow = { key, cleanup, byId: new Map(), nodes: new WeakMap() };
+      window.addEventListener('pagehide', cleanup, { once: true });
+      document.addEventListener('visibilitychange', visible);
+      return true;
+    }, args: [s.origin, url, key, initial],
+  });
+  if (s !== current || !frame?.result || !frame.documentId || frame.frameId !== 0 ||
+      (!initial && frame.documentId === s.doc && !samePage(s.url, url))) return false;
+  if (frame.result === 'loading') return 'loading';
+  s.doc = frame.documentId;
+  s.key = key;
+  s.url = url;
+  return true;
+}
+
+async function execute(s, task, until, destination = null) {
+  const tab = await chrome.tabs.get(s.id);
+  if (!check(s, tab) || tab.active || Date.now() >= until || !Number.isFinite(until)) return;
+  const results = await chrome.scripting.executeScript({
+    target: { tabId: s.id, documentIds: [s.doc] }, world: 'ISOLATED',
+    injectImmediately: true, func: webControls, args: [task, { origin: s.origin, url: s.url, key: s.key, until, destination }],
+  });
+  if (s !== current || results.length !== 1 || results[0].documentId !== s.doc ||
+      results[0].frameId !== 0 || !results[0].result || results[0].result.revoked) return;
+  return results[0].result;
+}
+
+async function follow(s, message, href) {
+  if (!withinOrigin(href, s.origin)) return { error: 'follow requires a link on the exact shared origin' };
+  const deadline = Date.now() + 12000;
+  s.next = href;
+  const sent = await execute(s, message.task, message.until, href);
+  if (!sent?.started) {
+    s.next = null;
+    return sent?.error ? sent : undefined;
+  }
+  while (s === current && Date.now() < deadline) {
+    const tab = await chrome.tabs.get(s.id);
+    if (!bound(s, tab) || tab.active || (tab.pendingUrl && tab.pendingUrl !== href) ||
+        (tab.url !== s.url && tab.url !== href)) return;
+    if (tab.url === href && !tab.pendingUrl) {
+      const ready = await bindDocument(s, href, false);
+      if (!ready) return;
+      if (ready === true) {
+        const tree = await execute(s, { action: 'tree' }, deadline);
+        if (!tree?.text || s !== current) return;
+        s.next = null;
+        return { text: 'FOLLOWED\n' + tree.text };
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 75));
+  }
 }
 
 async function command(s, message) {
@@ -37,22 +110,16 @@ async function command(s, message) {
     return;
   }
   if (message.stop) return release(s);
-  if (!s.armed || s.busy || !Number.isSafeInteger(message.id) || !allowed.has(message.task?.action))
+  if (!s.armed || s.busy || !Number.isSafeInteger(message.id) || !tabActions.has(message.task?.action))
     return release(s);
   s.busy = true;
   try {
-    const tab = await chrome.tabs.get(s.id);
-    if (!check(s, tab) || tab.active || Date.now() >= message.until || !Number.isFinite(message.until))
-      return release(s);
     badge('RUN', 'OpenCode is working in a background tab. Click to stop.');
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: s.id, documentIds: [s.doc] }, world: 'ISOLATED',
-      func: webControls, args: [message.task, { origin: s.origin, key: s.key, until: message.until }],
-    });
-    if (s !== current) return;
-    if (results.length !== 1 || results[0].documentId !== s.doc || !results[0].result || results[0].result.revoked)
-      return release(s);
-    s.port.postMessage({ id: message.id, result: results[0].result });
+    let result = await execute(s, message.task, message.until);
+    if (message.task.action === 'follow' && result?.candidate)
+      result = await follow(s, message, result.candidate);
+    if (s !== current || (!result?.text && !result?.error)) return release(s);
+    s.port.postMessage({ id: message.id, result: { text: result.text, error: result.error } });
   } catch {
     release(s);
   } finally { s.busy = false; }
@@ -78,9 +145,9 @@ chrome.action.onClicked.addListener(async tab => {
   if (!tab.active || tab.incognito || !tab.url || !/^https?:\/\//.test(tab.url) || tab.pendingUrl)
     return badge('!', 'Choose a loaded HTTPS page, then click again.', '#A32A21');
   const url = new URL(tab.url);
-  if (url.username || url.password || (url.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))
+  if (!withinOrigin(tab.url, url.origin) || (url.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))
     return badge('!', 'Choose an HTTPS page without embedded credentials.', '#A32A21');
-  const s = current = { id: tab.id, window: tab.windowId, origin: url.origin, key: crypto.randomUUID() };
+  const s = current = { id: tab.id, window: tab.windowId, origin: url.origin, url: url.href };
   s.timer = setTimeout(() => release(s), 10 * 60 * 1000);
   badge('WAIT', 'Switch to another tab in this window. Click again to cancel.', '#7B4B07');
   try {
@@ -93,26 +160,7 @@ chrome.action.onClicked.addListener(async tab => {
       if (msg.ready) s.connected = true;
       command(s, msg);
     });
-    const [frame] = await chrome.scripting.executeScript({
-      target: { tabId: s.id, frameIds: [0] }, world: 'ISOLATED',
-      func: (origin, key) => {
-        if (window !== window.top || location.origin !== origin || document.prerendering) return false;
-        globalThis.openCodeWindow = { key, byId: new Map(), nodes: new WeakMap() };
-        const revoke = () => {
-          if (globalThis.openCodeWindow?.key === key) globalThis.openCodeWindow = undefined;
-        };
-        window.addEventListener('pagehide', revoke, { once: true });
-        document.addEventListener('visibilitychange', function visible() {
-          if (!document.hidden) {
-            revoke();
-            document.removeEventListener('visibilitychange', visible);
-          }
-        });
-        return true;
-      }, args: [s.origin, s.key],
-    });
-    if (!frame?.result || !frame.documentId) return release(s);
-    s.doc = frame.documentId;
+    if (!await bindDocument(s, s.url, true)) return release(s);
     await update(s);
   } catch { release(s, 'Cannot share this page. Check site access and the native host.'); }
 });
@@ -120,12 +168,14 @@ chrome.action.onClicked.addListener(async tab => {
 chrome.tabs.onActivated.addListener(info => {
   const s = current;
   if (!s || info.windowId !== s.window) return;
-  if (info.tabId === s.id && s.armed) release(s);
-  else update(s);
+  if (!s.armed) update(s);
+  else if (info.tabId === s.id) release(s);
 });
 chrome.tabs.onUpdated.addListener((id, change) => {
-  if (current?.id === id && (change.status === 'loading' || change.discarded || change.frozen || change.url))
-    release(current);
+  const s = current;
+  if (!s || s.id !== id) return;
+  if (change.discarded || change.frozen || (change.url && change.url !== s.next) ||
+      (!s.next && change.status === 'loading')) release(s);
 });
 chrome.tabs.onRemoved.addListener(id => { if (current?.id === id) release(current); });
 chrome.tabs.onDetached.addListener(id => { if (current?.id === id) release(current); });

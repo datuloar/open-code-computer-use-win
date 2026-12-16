@@ -44,14 +44,14 @@ returned tree. Check the field first, then change it and read it again. The IDs 
 ```
 
 Call `computer_indicator` with `{"action":"stop"}`. This releases the tab and leaves the
-document open. A new task needs a fresh grant. Sharing ends on activation, navigation,
+last page open. A new task needs a fresh grant. Sharing ends on activation, unexpected navigation,
 tab closure or detachment, physical ESC, session stop or expiry. Sharing lasts at most
 ten minutes. The native connection expires after 30 seconds without a request.
 
-Only the selected document's top frame is available. Use `tree`, `inspect`, `set`, `append`,
+Only the selected tab's top frame is available. Use `tree`, `inspect`, `set`, `append`,
 `toggle`, `select`, `invoke`, `expand`, `collapse` and `scroll`. For `select` supply an exact
 option label or omit `value` for a radio button. The tree lists up to 120 controls.
-Capture, pixel input, key presses, direct links, explicit form submission and navigation
+Capture, pixel input, key presses, arbitrary URLs and explicit form submission
 are unavailable. A site may still save input automatically, open a dialog or ignore synthetic
 events. Never submit, publish or change account settings without specific authorization.
 
@@ -59,6 +59,32 @@ Use HTTPS. Local HTTP on localhost or loopback is supported for testing. Interna
 pages, private windows, embedded frames and protected fields are unavailable. If several
 profiles share the same origin, stop the extra shares. Never send a session URL or token.
 See [privacy and limitations](SAFETY.md#shared-tabs).
+
+### Follow links without sharing again
+
+Start from an existing tab, for example [Books to Scrape](https://books.toscrape.com/).
+After the user shares it and switches tabs, send the following calls to `computer_background`
+one at a time. Substitute the actual target and numbered refs.
+
+| Step | Arguments |
+|---|---|
+| Read the home page | `{"action":"chrome_tab","url":"https://books.toscrape.com"}` |
+| Follow the Travel hyperlink | `{"action":"follow","target":"chrome_tab:0123456789abcdef0123456789abcdef","ref":"3-1-0123456789abcdef"}` |
+| Open a book using its ref from the new tree | `{"action":"follow","target":"chrome_tab:0123456789abcdef0123456789abcdef","ref":"18-1-abcdef0123456789"}` |
+
+Use `edge_tab` for Edge. Each successful `follow` returns the same `TARGET`, `FOLLOWED`
+and a fresh tree. The extension waits up to 12 seconds for the main document. Images and
+dynamic content can still load. If a control appears later, refresh the tree before using it.
+Confirm the new heading and discard all prior refs, even for an in-page fragment. The selected
+tab stays hidden throughout. Stop the indicator when finished.
+
+Only direct HTML links that open in the same tab on the exact origin qualify. Another
+subdomain, scheme or port requires a separate grant. The extension resolves the observed
+link locally, checks it again and opens its address without running the link's click handler.
+Script-only links, popup targets and marked downloads are unavailable. A redirect to a different
+address, an unexpected page change or a timeout ends the session. The browser may still finish
+an outstanding request. Verify the page before trying again. Never pass a private link to the
+model to bypass a refusal.
 
 ## Isolated Chrome and Edge
 

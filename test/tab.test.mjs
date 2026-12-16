@@ -7,6 +7,38 @@ import { join } from 'node:path';
 import { root } from '../src/backend.js';
 import { backgroundCli, isBrowserTarget, parseBackground, tabOrigin } from '../src/background.js';
 import { decoder, extensionId, frameMessage, offeredTab, slotName } from '../src/tab-protocol.js';
+import { samePage, withinOrigin } from '../src/extension/tab-policy.js';
+
+test('only an observed hyperlink in a shared tab can request follow', () => {
+  const ref = '5-1-f1234567890abcde';
+  const target = 'chrome_tab:' + 'd'.repeat(32);
+  const request = { action: 'follow', ref, target };
+  assert.equal(parseBackground(backgroundCli(request).slice(1)).writes, true);
+  for (const command of [
+    { ...request, url: 'https://example.org/' }, { ...request, value: 'elsewhere' }, { ...request, x: 1 },
+    { ...request, target: 'chrome:' + 'd'.repeat(32) }, { ...request, target: '1:2:3' },
+    { action: 'follow', target }, { ...request, ref: '1' },
+  ]) assert.throws(() => backgroundCli(command));
+});
+
+test('a follow destination stays on the exact origin without embedded credentials or special schemes', () => {
+  const site = 'https://example.org';
+  for (const url of [site + '/', site + '/directory/page?index=2#header', site + '/a%20b'])
+    assert(withinOrigin(url, site));
+  for (const url of [undefined, '/example', 'https://sub.example.org/', 'https://example.org:8443/',
+    'https://example.org.example.com/', 'http://example.org/', 'https://user:pass@example.org/',
+    'blob:https://example.org/object', 'data:text/plain,value', 'javascript:void(0)', 'file:///test',
+    'https://example.org\\@test.invalid', site + '/' + 'x'.repeat(8192)])
+    assert.equal(withinOrigin(url, site), false);
+});
+
+test('only fragments may keep the same document after a link transition', () => {
+  const base = 'https://example.org/page?mode=1';
+  assert(samePage(base, base + '#details'));
+  assert(samePage(base + '#start', base + '#details'));
+  assert(!samePage(base, base + '2'));
+  assert(!samePage(base, 'https://example.org/other?mode=1'));
+});
 
 test('the shipped tab action has a stable ID, matching native host and no persistent site access', () => {
   const manifest = JSON.parse(readFileSync(join(root, 'src/extension/manifest.json')));

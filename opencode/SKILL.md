@@ -17,7 +17,8 @@ Load once before input. Keep related desktop actions together.
 
 Use `computer_background`. Bind inactive pid, edge/chrome with url for a fresh browser or
 edge_tab/chrome_tab with only the user-shared HTTPS origin as url. Reuse target and refs.
-Inspect, set or append with value, invoke, toggle and verify. Shared tabs allow refs only.
+Inspect, set or append with value, invoke, toggle and verify. In shared tabs use follow
+with a same-origin hyperlink ref. Keep target, use new refs. No raw URLs or pixels.
 For pixels use a fresh frame and local points. Stop. Never fall back to foreground tools.
 
 ## Choose the smallest observation

@@ -1,0 +1,48 @@
+{
+  "passed": true,
+  "tools": [
+    {
+      "name": "skill",
+      "status": "completed"
+    },
+    {
+      "name": "computer_windows",
+      "status": "completed"
+    },
+    {
+      "name": "computer_background",
+      "status": "completed"
+    },
+    {
+      "name": "computer_background",
+      "status": "completed"
+    },
+    {
+      "name": "computer_background",
+      "status": "completed"
+    },
+    {
+      "name": "computer_background",
+      "status": "completed"
+    },
+    {
+      "name": "read",
+      "status": "completed"
+    }
+  ],
+  "instructionsLoaded": true,
+  "guidance": {
+    "background": true,
+    "toolChoice": true,
+    "smallObservations": true,
+    "inputVerification": true,
+    "sessionEfficiency": true,
+    "skillDiscovery": true,
+    "semanticVerification": true,
+    "conditionalReadiness": true,
+    "guardedActions": true
+  },
+  "stoppedBeforeFinal": true,
+  "sharedTabVerified": true,
+  "followVerified": true
+}

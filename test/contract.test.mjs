@@ -14,6 +14,7 @@ function packageFixture() {
   fixtures.push(folder);
   for (const file of ['README.md', 'package.json', 'install-opencode.ps1', 'opencode/plugin.js', 'opencode/mcp.js',
     'opencode/BACKGROUND.md', 'src/background.js',
+    'src/extension/tab-policy.js',
     'src/browser-session.js', 'src/chromium-pipe.js', 'src/extension/web-controls.js',
     'src/extension/manifest.json', 'src/extension/worker.js', 'src/tab-host.js', 'src/tab-session.js', 'src/tab-protocol.js', 'install-tabs.ps1', 'bin/opencode-cu-tab.cmd',
     'opencode/SKILL.md', 'opencode/INSTRUCTIONS.md', 'src/cli.js', 'src/opencode.js', 'src/install-opencode.js',

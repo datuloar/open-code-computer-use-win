@@ -68,6 +68,7 @@ export class BrowserSession {
     const url = browserUrl(input.url);
     await this.ready(signal);
     const { errorText, loaderId } = await this.page('Page.navigate', { url });
+    signal?.throwIfAborted();
     if (errorText) throw new ToolError('browser navigation failed');
     const deadline = Date.now() + 12000;
     while (Date.now() < deadline) {

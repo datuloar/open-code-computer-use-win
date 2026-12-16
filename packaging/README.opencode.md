@@ -91,10 +91,14 @@ stays in Chrome or Edge. It works in both installer modes.
 3. Click the extension on the page you want to share. Switch to a different tab in that
    window. When the badge says **ON**, give OpenCode the site origin and the task.
 
-> In my shared Chrome tab on https://www.selenium.dev, enter "Review" in Text input.
-> Verify the value, leave the form unsubmitted and stop.
+> In my shared Chrome tab on https://books.toscrape.com, follow Travel, then open
+> It's Only the Himalayas. Read the heading, verify it and stop.
 
-Return to the shared tab or click the extension again to stop. The tab stays open.
+OpenCode can follow several links in the same tab on one grant. The scheme, hostname
+and port must stay the same. The agent gets fresh control refs after each transition.
+If you updated the extension, click **Reload** on its browser card before trying this.
+
+Return to the shared tab or click the extension again to stop. The last page stays open.
 OpenCode sees page labels and requested field values. Share only a page you trust with
 your model provider. [Shared tab actions and limits](docs/BACKGROUND.md#share-a-signed-in-tab)
 

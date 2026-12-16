@@ -25,11 +25,15 @@ export function tabFixture(app, beforeSwitch) {
   }, sid)).result.value;
   const activate = targetId => b.send('Target.activateTarget', { targetId });
   const pages = async () => (await b.send('Target.getTargets')).targetInfos.filter(t => t.type === 'page');
-  let front, badge;
+  let front, badge, workerId;
   async function share(url, existing) {
     const origin = new URL(url).origin;
     const { targetId } = existing || await b.send('Target.createTarget', { url });
     const { sessionId } = await b.send('Target.attachToTarget', { targetId, flatten: true });
+    await b.send('Page.enable', {}, sessionId);
+    await b.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'window.fixtureFocus = document.hidden ? 0 : 1;document.addEventListener("visibilitychange",()=>{if(!document.hidden)window.fixtureFocus++})',
+    }, sessionId);
     const read = expression => evaluate(sessionId, expression);
     await until(() => read('location.origin === ' + JSON.stringify(origin) + ' && document.readyState === "complete" && !document.hidden'), 'visible page');
     const tabs = (await b.send('Target.getTargets', { filter: [{ type: 'tab' }] })).targetInfos;
@@ -40,6 +44,7 @@ export function tabFixture(app, beforeSwitch) {
     if (beforeSwitch) await beforeSwitch(origin);
     await activate(front);
     await until(async () => await badge() === 'ON', 'armed native host');
+    await evaluate(workerId, 'globalThis.fixtureActivations=0;globalThis.fixtureCreated=0');
     assert(await read('document.hidden && !document.hasFocus()'));
     await read('window.fixtureFocus = 0;document.addEventListener("visibilitychange",()=>{if(!document.hidden)window.fixtureFocus++})');
     assert(offeredTab(app, origin));
@@ -53,9 +58,11 @@ export function tabFixture(app, beforeSwitch) {
     let worker;
     await until(async () => worker = (await b.send('Target.getTargets')).targetInfos.find(t =>
       t.type === 'service_worker' && t.url === 'chrome-extension://' + extensionId + '/worker.js'), 'extension worker');
-    const workerId = (await b.send('Target.attachToTarget', { targetId: worker.targetId, flatten: true })).sessionId;
+    workerId = (await b.send('Target.attachToTarget', { targetId: worker.targetId, flatten: true })).sessionId;
+    await evaluate(workerId, 'chrome.tabs.onActivated.addListener(()=>globalThis.fixtureActivations++);chrome.tabs.onCreated.addListener(()=>globalThis.fixtureCreated++)');
     badge = () => evaluate(workerId, 'chrome.action.getBadgeText({})');
     return product;
   }
-  return { open, share, activate, until, badge: () => badge(), close: () => b.close() };
+  const unchanged = () => evaluate(workerId, 'globalThis.fixtureActivations===0 && globalThis.fixtureCreated===0');
+  return { open, share, activate, until, unchanged, badge: () => badge(), close: () => b.close() };
 }

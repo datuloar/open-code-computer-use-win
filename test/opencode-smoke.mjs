@@ -24,6 +24,7 @@ const actions = [
   ['read', { filePath: join(root, 'package.json'), offset: 1, limit: 5 }],
 ];
 let step = 0;
+let originalTarget;
 let owner = '';
 let instructionsLoaded = false;
 const guidance = restricted ? { background: false, restrictedCatalog: false, skillDiscovery: false } :
@@ -35,7 +36,9 @@ const server = createServer(async (request, response) => {
   try {
     if (browser && request.method === 'GET') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      response.end('<!doctype html><title>Local check</title><input aria-label="Local note" value="Draft">');
+      response.end(shared && request.url === '/check'
+        ? '<!doctype html><title>Local start</title><a href="/detail">Details</a>'
+        : '<!doctype html><title>Local check</title><input aria-label="Local note" value="Draft">');
       return;
     }
     let body = '';
@@ -74,21 +77,29 @@ const server = createServer(async (request, response) => {
         assert.match(owner, /^opencode:/);
         assert.ok(existsSync(join(tmpdir(), 'opencode-cu.ready')), 'countdown must finish before the next tool');
       }
-      if (browser && step >= 3 && step <= 5) {
+      const editStep = shared ? 4 : 3;
+      if (browser && step >= 3 && step <= editStep + 2) {
         const answer = JSON.stringify(input.messages.filter(message => message.role === 'tool').at(-1));
-        if (step === 3) {
+        if (shared && step === 3) {
+          originalTarget = /TARGET (edge_tab:[a-f0-9]{32})/.exec(answer)?.[1];
+          const ref = /\[(\d+-1-[a-f0-9]{16})\] Hyperlink /.exec(answer)?.[1];
+          assert(originalTarget && ref && schema('background').action.enum.includes('follow') && system.includes('follow'));
+          actions.splice(3, 0, ['computer_background', { action: 'follow', target: originalTarget, ref }]);
+        }
+        if (step === editStep) {
           const target = /TARGET (edge(?:_tab)?:[a-f0-9]{32})/.exec(answer)?.[1];
           assert(target && target.startsWith(shared ? 'edge_tab:' : 'edge:'));
+          if (shared) assert(target === originalTarget && answer.includes('FOLLOWED'));
           const ref = /\[(\d+-1-[a-f0-9]{16})\] Edit /.exec(answer)?.[1];
           assert(target && ref, 'browser did not return a local edit ref');
-          actions.splice(3, 0,
+          actions.splice(editStep, 0,
             ['computer_background', { action: 'append', target, ref, value: ' checked' }],
             ['computer_background', { action: 'inspect', target, ref }]);
         }
-        if (step === 4) assert(answer.includes('VERIFIED append'), 'expected browser verification');
-        if (step === 5) assert(answer.includes('Draft checked'), 'expected exact browser field');
+        if (step === editStep + 1) assert(answer.includes('VERIFIED append'), 'expected browser verification');
+        if (step === editStep + 2) assert(answer.includes('Draft checked'), 'expected exact browser field');
       }
-      if (step === (browser ? 6 : 4)) {
+      if (step === (browser ? editStep + 3 : 4)) {
         stoppedBeforeFinal = !indicatorIsUp() && (restricted || indicatorOwner() !== owner);
         assert.ok(stoppedBeforeFinal, 'native hook must stop the indicator before the read result reaches the model');
       }
@@ -182,6 +193,8 @@ try {
     await tab.until(async () => await tab.badge() === '', 'OpenCode release of the original tab');
     assert(await page.read('document.hidden && window.fixtureFocus===0 && document.querySelector("input").value==="Draft checked"'));
     report.sharedTabVerified = true;
+    assert(await tab.unchanged() && await page.read('location.pathname === "/detail"'));
+    report.followVerified = true;
   }
   writeFileSync(join(folder, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));

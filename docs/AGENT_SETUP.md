@@ -36,7 +36,10 @@ host for the current Windows user. Browser approval is separate. Give the user t
 Do not edit browser preferences, enable remote debugging on a personal profile or copy cookies.
 Ask the user to click the extension on the chosen page and switch tabs. When the badge says
 ON, use `computer_background` with `chrome_tab` or `edge_tab` and only the site origin as
-`url`. Stop on failure. [Examples and supported actions](BACKGROUND.md#share-a-signed-in-tab)
+`url`. Use `follow` with the full hyperlink ref and target to move to a page on that exact
+origin. Continue with the new tree. Stop on failure. [Examples](BACKGROUND.md#follow-links-without-sharing-again)
+After upgrading from 1.4.0, ask the user to reload the extension in each browser.
+The host registration alone cannot refresh an already running extension.
 
 Use `-ConfigDir` and `-ConfigPath` when the user has a custom configuration. Do not overwrite the
 whole config or register only the MCP server: the native plugin supplies instructions and lifecycle

@@ -6,6 +6,22 @@ import { isInputTool, publishedTools } from '../src/mcp.js';
 import { parseOverlayFlags as parseOverlay } from '../src/commands.js';
 import { root } from '../src/backend.js';
 import { ChromiumPipe, browserPath } from '../src/chromium-pipe.js';
+import { BrowserSession } from '../src/browser-session.js';
+
+test('cancellation wins over a simultaneous browser navigation error without replay', async () => {
+  const control = new AbortController();
+  const session = new BrowserSession('chrome', 'fixture', {});
+  session.ready = async () => {};
+  let attempts = 0;
+  session.page = async method => {
+    assert.equal(method, 'Page.navigate');
+    attempts++;
+    control.abort(new Error('request cancelled'));
+    return { errorText: 'net::ERR_ABORTED' };
+  };
+  await assert.rejects(session.navigate({ url: 'https://example.org/' }, control.signal), /request cancelled/);
+  assert.equal(attempts, 1);
+});
 
 const target = '47502:256:133900000000000000';
 const ref = '12-6-94bdcb72878d2613';
@@ -20,6 +36,7 @@ test('background actions share gating between CLI, OpenCode and MCP', () => {
     const url = 'https://example.org/';
     const args = { edge: { url }, chrome: { url }, edge_tab: { url }, chrome_tab: { url }, navigate: { target: 'edge:' + 'a'.repeat(32), url },
       bind: { pid: 56 }, tree: { target }, capture: { target }, key: { ...input, value: 'Home' },
+      follow: { target: 'chrome_tab:' + 'b'.repeat(32), ref },
       set: { ...input, value: '' }, append: { ...input, value: ' -Quiet \n' }, scroll: { ...input, value: 'down' },
       click: { target, frame, x: 0, y: 1 }, drag: { target, frame, x: 0, y: 1, to_x: 3, to_y: 4 } }[action] || input;
     const task = parse({ action, ...args });

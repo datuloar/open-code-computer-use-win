@@ -1,6 +1,6 @@
 # OpenCode Validation
 
-Version 1.4.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
+Version 1.5.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
 `OPENCODE_CU_*` settings and its own Windows state and backend protocol.
 The OpenCode theme is the default for every entry point.
 
@@ -25,6 +25,50 @@ authorized provider usage and a visible fixture window.
 
 Physical ESC, elevated input, secure desktop and additional monitors are separate checks.
 Source comparisons do not establish task win rates against other products.
+
+## Version 1.5.0 on December 16, 2026
+
+The Windows contract check and 100 unit tests passed. The full catalog contains 18 MCP tools
+in 6,967 UTF-8 bytes. The new `follow` operation uses `computer_background`.
+
+Run the [shared tab tests](#shared-tab-tests) below, one at a time. The installed browsers
+ran headless in disposable profiles. The test harness invoked the extension toolbar action
+once per site and switched to a separate tab. After that, each browser kept the same target
+for every link on the site.
+
+| Browser | Checks passed | Windows samples | Foreground changes | Clipboard changes |
+|---|---:|---:|---:|---:|
+| [Chrome 159.0.8154.59](https://github.com/datuloar/open-code-computer-use-win/blob/v1.5.0/docs/benchmarks/2026-12-16-v1.5.0-chrome.json) | 15 | 3,328 | 0 | 0 |
+| [Edge 159.0.4402.55](https://github.com/datuloar/open-code-computer-use-win/blob/v1.5.0/docs/benchmarks/2026-12-16-v1.5.0-edge.json) | 15 | 3,341 | 0 | 0 |
+
+The fixture watched for new and activated tabs and checked document visibility and focus
+after transitions. A Windows monitor sampled the foreground handle and clipboard sequence
+without reading the clipboard. Sampling can miss very short focus changes.
+
+- [Selenium](https://www.selenium.dev/selenium/web/web-form.html) accepted a text edit and
+  restoration, then opened its index through the Return to index link.
+- On [The Internet](https://the-internet.herokuapp.com/) the agent followed Checkboxes and
+  verified the checkbox before and after restoring its state.
+- On [Books to Scrape](https://books.toscrape.com/) it opened the Travel category, followed
+  a book link from that page's new tree and checked the product heading.
+- A local test account required an HttpOnly session cookie across two page loads. The checks
+  also covered a fragment, a changed link, stale refs, an unexpected redirect and returning
+  to the tab during an unfinished response. Personal profiles and logins were not used.
+
+OpenCode 1.18.25 with a local model fixture passed in [Both](https://github.com/datuloar/open-code-computer-use-win/blob/v1.5.0/docs/benchmarks/2026-12-16-v1.5.0-smoke.json)
+and [BackgroundOnly](https://github.com/datuloar/open-code-computer-use-win/blob/v1.5.0/docs/benchmarks/2026-12-16-v1.5.0-smoke-background.json).
+It followed a link in Edge, used a new ref to edit the destination field, read the exact
+value back and released the tab before an unrelated tool. The destination stayed open.
+
+An early test reused a stale hyperlink ref after the page layout changed. The fixture
+now refreshes the tree first. An isolated Chrome check also found that a cancelled load
+could return a generic navigation error. The browser now checks the cancellation signal
+before reporting that error. A unit test verifies that the request runs only once.
+
+One Chrome run lost the share on the Selenium index. The extension had waited for every
+resource to finish loading. It now checks the main document as soon as the browser has
+parsed it. A regression test holds an image response open until an edit on the new page
+succeeds. The original cause of the Selenium interruption was not independently confirmed.
 
 ## Version 1.4.0 on December 16, 2026
 
