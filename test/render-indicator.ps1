@@ -2,7 +2,8 @@ param(
     [string]$Output,
     [double]$Scale = 1,
     [int]$Width = 1000,
-    [string]$Theme = 'opencode'
+    [string]$Theme = 'opencode',
+    [switch]$Background
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +27,10 @@ try {
         $state.Pulse = 0.5
         $state.ActionOpacity = if ($row -eq 2) { 1 } else { 0 }
         $state.Action = if ($row -eq 2) { 'click Save a very long control name that must fit beside the Escape hint' } else { '' }
+        if ($Background) {
+            $state.Background = 'Editor (1234)'
+            if ($row -eq 2) { $state.Action = 'append' }
+        }
         $renderer.Draw($window, $state)
         $graphics.DrawImageUnscaled($field.GetValue($renderer), 0, $row * $rowHeight)
     }

@@ -15,6 +15,7 @@ param(
     [string]$Reference = '',
     [string]$ExpectedTarget = '',
     [switch]$Numbered,
+    [string]$BackgroundTarget = '',
     [string]$Language = '',
     [switch]$Quiet,
     [switch]$Horizontal,
@@ -43,6 +44,7 @@ function Set-Invocation {
     $script:Reference = ''
     $script:ExpectedTarget = ''
     $script:Numbered = $false
+    $script:BackgroundTarget = ''
     $script:Language = ''
     $script:Quiet = $false
     $script:Horizontal = $false
@@ -53,7 +55,7 @@ function Set-Invocation {
         { $_ -in @('tree', 'find', 'tap', 'inspect', 'invoke', 'highlight', 'control-target') } {
             @('-Depth', '-TargetPid', '-TargetTitle', '-ControlRole', '-MaxChars', '-All', '-Json', '-Reference', '-ExpectedTarget', '-Numbered')
         }
-        { $_ -in @('overlay', 'overlay-start') } { @('-Announce', '-Quiet', '-HideCursor') }
+        { $_ -in @('overlay', 'overlay-start') } { @('-Announce', '-Quiet', '-HideCursor', '-BackgroundTarget') }
         'read' { @('-Language', '-Json') }
         'wheel' { @('--horizontal') }
         default { @() }
@@ -75,6 +77,7 @@ function Set-Invocation {
             '-Reference' { $index++; $script:Reference = $next }
             '-ExpectedTarget' { $index++; $script:ExpectedTarget = $next }
             '-Numbered' { $script:Numbered = $true }
+            '-BackgroundTarget' { $index++; $script:BackgroundTarget = $next }
             '-Language' { $index++; if ($null -ne $next) { $script:Language = $next } }
             '-Quiet' { $script:Quiet = $true }
             '-HideCursor' { $script:HideCursor = $true }
@@ -119,6 +122,9 @@ $sources = @(
     'UiTree',
     'Guide',
     'ControlAction',
+    'BackgroundWindow',
+    'BackgroundAction',
+    'WindowMessages',
     'ControlState'
 )
 $source = ($sources | ForEach-Object { Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot "csharp\$_.cs") }) -join "`n"
@@ -198,8 +204,8 @@ function Test-IndicatorProcess($process, [long]$startedTicks) {
 }
 
 function Assert-ClientOwnership {
-    if (-not $env:OPENCODE_CU_OWNER) { return }
-    if ((Get-StateText ([OpenCodeCu.StateFiles]::Owner)) -eq $env:OPENCODE_CU_OWNER) { return }
+    if (-not $env:OPENCODE_CU_OWNER -and $Command -eq 'overlay' -and (Arg 0) -in @('stop', 'restore-cursor')) { return }
+    if ((Get-StateText ([OpenCodeCu.StateFiles]::Owner)) -eq [string]$env:OPENCODE_CU_OWNER) { return }
     $fields = (Get-StateText $pidFile) -split '\s+'
     $recordedPid = 0
     $recordedStart = 0L
@@ -227,7 +233,7 @@ function Clear-Indicator {
         if (Test-IndicatorProcess $current $ownerStarted) { Stop-Process -InputObject $current -Force -ErrorAction SilentlyContinue }
     }
     if (Test-Path $cursorFile) { [OpenCodeCu.SystemCursors]::Restore() }
-    Remove-Item $aliveFile, $stopFile, $pidFile, $actionFile, ([OpenCodeCu.StateFiles]::Ready), ([OpenCodeCu.StateFiles]::Owner) -Force -ErrorAction SilentlyContinue
+    Remove-Item $aliveFile, $stopFile, $pidFile, $actionFile, ([OpenCodeCu.StateFiles]::Ready), ([OpenCodeCu.StateFiles]::Owner), ([OpenCodeCu.StateFiles]::Mode) -Force -ErrorAction SilentlyContinue
 }
 
 function Resolve-UiWindow {
@@ -356,6 +362,7 @@ function Get-ActionLabel {
     $y = Arg 1
     switch ($Command) {
         'shot' { return 'screenshot' }
+        'background' { return "$x" }
         'move' { return "move $x,$y" }
         'click' {
             $mode = if (Arg 2) { Arg 2 } else { 'left' }
@@ -412,6 +419,9 @@ function Invoke-Dispatch {
     if ($label) { [OpenCodeCu.StateFiles]::Write($actionFile, $label) }
 
     switch ($Command) {
+        { $_ -in @('background', 'background-check') } {
+            Write-Output ([OpenCodeCu.BackgroundAction]::Run([string[]]$script:operands, ($Command -eq 'background-check')))
+        }
         'shot' {
             $path = Arg 0
             if ([string]::IsNullOrWhiteSpace($path)) { throw 'shot needs a destination path' }
@@ -666,6 +676,10 @@ function Invoke-Dispatch {
                 $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), 'overlay', '-Announce', "$Announce")
                 if ($Quiet) { $arguments += '-Quiet' }
                 if ($HideCursor) { $arguments += '-HideCursor' }
+                if ($BackgroundTarget) {
+                    if ($BackgroundTarget -cnotmatch '^-?\d+:\d+:\d+$') { throw 'invalid background target' }
+                    $arguments += @('-BackgroundTarget', $BackgroundTarget)
+                }
                 $indicatorProcess = Start-Process powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru
                 for ($attempt = 0; $attempt -lt 60; $attempt++) {
                     Start-Sleep -Milliseconds 250
@@ -714,7 +728,7 @@ function Invoke-Dispatch {
             Assert-ClientOwnership
             if (Test-Path $stopFile) { Remove-Item $stopFile -Force }
             Clear-Indicator
-            $context = New-Object OpenCodeCu.Indicator($Quiet, $Announce, [bool]$HideCursor)
+            $context = New-Object OpenCodeCu.Indicator($Quiet, $Announce, [bool]$HideCursor, $BackgroundTarget)
             [System.Windows.Forms.Application]::Run($context)
             if (Test-Path $cursorFile) { [OpenCodeCu.SystemCursors]::Restore() }
             Write-Output 'OVERLAY_CLOSED'

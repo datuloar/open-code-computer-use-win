@@ -1,126 +1,142 @@
 # OpenCode Computer Use for Windows
 
-Give OpenCode tools to inspect and operate Windows apps. Read controls through UI Automation,
-use OCR or screenshots when needed, and send mouse and keyboard input with a visible countdown
-and a physical ESC stop.
+[![Windows checks](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/v/release/datuloar/open-code-computer-use-win?label=release)](https://github.com/datuloar/open-code-computer-use-win/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 
-This is the standalone [OpenCode repository](https://github.com/datuloar/open-code-computer-use-win).
-It includes its own plugin, MCP server, agent skill and Windows backend.
-Run it from a clone or an extracted release. No package install, native driver or .NET SDK is required.
+A Windows MCP server, native OpenCode plugin and CLI for desktop automation.
+**Keep typing in one app while OpenCode works in another.** The agent can inspect a covered
+window, edit fields, activate controls and verify the result without sending global input.
 
-The plugin automatically loads a short desktop workflow into OpenCode. The discoverable skill
-adds targeting, input and verification guidance when needed, and a compaction reminder preserves
-the rules in long sessions. Describe the task normally; you do not have to name tools or paste
-a desktop prompt each time.
+[Download the latest release](https://github.com/datuloar/open-code-computer-use-win/releases/latest) ·
+[Russian guide](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/README.ru.md) ·
+[Agent setup](docs/AGENT_SETUP.md) · [MCP examples](docs/BACKGROUND.md) · [llms.txt](llms.txt)
 
-![OpenCode countdown and active desktop control](docs/opencode-indicator.png)
+> **Try this in OpenCode**
+> In the inactive Draft editor, append “Reviewed” to the Notes field. Keep my current
+> window focused. Read the field back and stop. If background input fails, tell me.
+
+Keep the target open on the primary monitor. It can be completely covered. Use a different
+process for your own work. Minimized windows, games, elevated apps and some browser controls
+may be unavailable. An app can still open a dialog or request focus.
 
 ## Install
 
-You need Windows, an unlocked interactive desktop, Windows PowerShell 5.1, Node.js 18 or newer,
-and OpenCode with a working model provider. The integration was tested with OpenCode 1.18.25
-and Node.js 24.19.0. Run these commands in Windows PowerShell, outside WSL.
+Use native Windows PowerShell 5.1, Node.js 18+ and OpenCode with a tool-capable model.
+No npm install, driver, administrator account or .NET SDK is required for ordinary apps.
 
-1. Clone this repository or extract its release ZIP to a permanent folder.
-2. Open PowerShell in that folder and run:
+**Choose how much control to give OpenCode.**
+
+| Installer option | What the agent gets |
+|---|---|
+| `-Mode BackgroundOnly` | Three MCP tools. List windows, operate one background window, stop the indicator. |
+| `-Mode Both` | Background tools plus foreground control, OCR, screenshots, pointing and keyboard input. Default for new installs. |
+
+Extract the versioned ZIP from [Releases](https://github.com/datuloar/open-code-computer-use-win/releases/latest)
+into a permanent folder and open PowerShell there. For a Git checkout, start with these two lines.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1
+git clone https://github.com/datuloar/open-code-computer-use-win.git
+Set-Location open-code-computer-use-win
+```
+
+Run the installer from that folder. This example keeps the mouse and keyboard available to you.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -Mode BackgroundOnly
 opencode mcp list
 opencode debug skill
 ```
 
-3. Restart OpenCode. `computer` should be connected and `opencode-computer-use` should appear
-   in the skill catalog.
-4. Try: `List my open windows with computer_windows. Do not click or type anything.`
+Restart OpenCode. Look for the connected `computer` server and the `opencode-computer-use` skill.
+Ask it to **list windows without clicking or typing**. The plugin loads instructions automatically.
 
-The installer preserves your provider, model, credentials and other MCP servers. It backs up
-changed files before merging the configuration. Keep the repository folder where it is:
-OpenCode loads the plugin and backend from that folder.
+The installer backs up changes, preserves your model and other MCP servers, and uses the files
+in this folder. Rerun it with `-Mode Both` to enable foreground tools. Omitting `-Mode` preserves
+an existing choice. See [update, removal and troubleshooting](docs/INSTALL.md).
 
-Read [installation and troubleshooting](docs/INSTALL.md) for custom configuration paths,
-updates and removal. Give a setup agent [AGENT_SETUP.md](docs/AGENT_SETUP.md).
+<details>
+<summary><strong>Give the installation to a coding agent</strong></summary>
 
-## Desktop workflow
+```text
+Install https://github.com/datuloar/open-code-computer-use-win on Windows for OpenCode.
+Read AGENTS.md and docs/AGENT_SETUP.md. Use a permanent folder and -Mode BackgroundOnly.
+Preserve my model, providers and other MCP servers. Check the computer connection and
+opencode-computer-use skill. Verify with a window list only. Do not send desktop input.
+```
 
-Ask OpenCode to inspect a specific app, then describe the change you want. The agent lists
-windows, reads the target, performs an action and inspects the result. The first input displays
-a five second countdown by default. Press physical ESC to take back control. The stop persists
-until you run `bin\opencode-cu.cmd resume` in your terminal and type `RESUME`.
-Save a different duration with `install-opencode.ps1 -AnnounceSeconds 3`, then restart OpenCode.
-The supported range is 0 to 30 seconds; zero keeps the indicator and skips the timed wait.
+For other MCP clients, use `node` with the absolute path to `opencode/mcp.js` over stdio.
+Set `OPENCODE_CU_BACKGROUND_ONLY=1` in the server environment to publish only background tools.
+The native OpenCode plugin adds session cleanup and guidance. Standalone clients must stop
+the indicator explicitly.
 
-- `computer_ui_tree` and `computer_find` return controls as text with physical pixel coordinates.
-- `computer_tap` clicks a uniquely named control and refuses ambiguous or covered targets.
-- `computer_highlight` outlines a control for two seconds while you keep the mouse and keyboard.
-- Pass the observed `pid` to `computer_click`, `computer_type` and `computer_press` to reject a
-  different process. Typing stops if the active window or native focus changes.
-- `computer_read_text` uses Windows OCR. `computer_screenshot` returns an image to vision models.
-- `computer_type` preserves Unicode and whitespace without replacing the clipboard.
-- `computer_find` with `details: true` reads a field value and state, with password redaction and
-  explicit truncation. `computer_wait` with text, pid and seconds waits for a named control.
-- `computer_indicator` with `{"action":"stop"}` releases control. Lifecycle hooks also stop
-  owned control when the session ends or moves to other kinds of tools.
+</details>
 
-### Pick between buttons with the same name
+## Work in the background
 
-Ask OpenCode to list the controls with `computer_ui_tree` and `numbered: true`. Each numbered
-row includes a reference such as `12-6-94bdcb72878d2613`. Use the full reference from your own
-tree and the same window selector. A changed target requires a fresh observation.
+![Three states of the OpenCode background indicator showing the app, countdown and ESC stop](docs/background-indicator.png)
 
-| What you want | MCP call with an example pid and reference |
+1. `computer_windows` finds the app. `computer_background` with `action: "bind"` and its PID
+   returns a window token and a numbered tree of controls.
+2. The agent inspects a control, then uses its reference to append text, invoke a button,
+   toggle a checkbox or select an item. If needed, `capture` requests just that window.
+3. The first write starts a five-second countdown by default. The agent verifies the change
+   and calls `computer_indicator` with `{"action":"stop"}`. Returning to the target app
+   closes the active background session.
+
+**Physical ESC stops input.** Only you can resume it. Run `.\bin\opencode-cu.cmd resume`
+in an interactive terminal and type `RESUME`. A visible indicator remains required even if
+you [change the countdown](docs/INSTALL.md#configuration-changes).
+
+In the [two-window test](docs/VALIDATION.md), the covered editor received Unicode text,
+a button invocation and a drag while a second process continued updating its focused editor.
+The test checks focus losses, pointer position and the clipboard sequence number.
+See the [action reference and compatibility limits](docs/BACKGROUND.md).
+
+## Use the foreground tools
+
+Choose `Both` when the task needs the real desktop. Foreground input moves the pointer
+or types into the focused control. Leave the keyboard and mouse to the agent during those steps.
+
+| Task | OpenCode tools |
 |---|---|
-| List numbered controls | `computer_ui_tree({"pid":1234,"numbered":true})` |
-| See the target without clicking | `computer_highlight({"pid":1234,"ref":"12-6-94bdcb72878d2613"})` |
-| Click the observed control | `computer_tap({"pid":1234,"ref":"12-6-94bdcb72878d2613"})` |
-| Activate a visible button without moving the mouse | `computer_tap({"pid":1234,"text":"Save","role":"Button","method":"invoke"})` |
+| Locate a control or read its state | `computer_ui_tree`, `computer_find` with `details: true`, `computer_wait` |
+| Show a target without clicking | `computer_highlight` with a name or numbered reference |
+| Activate a visible control | `computer_tap` by name and role or full ref, optional `method: "invoke"` |
+| Read pixels | `computer_read_text` for Windows OCR, `computer_screenshot` for images, `computer_see` for optional local vision |
+| Type or click | `computer_type`, `computer_press`, `computer_click` with an observed PID |
 
-Choose one activation method. Native invocation requires UI Automation support and uses the
-same countdown and ESC stop as a click. An app may open a dialog or move focus. Check the
-result even if the request times out. The tool never falls back to a second click.
+Window titles, control values and images may reach your configured model provider.
+`BackgroundOnly` limits this MCP server. Other tools and permissions in OpenCode remain
+independent. Review [privacy, targeting and stop behavior](docs/SAFETY.md) before granting access.
 
-The primary monitor is supported. UI Automation is not a browser DOM. Secure desktop and UAC
-dialogs are outside this tool's supported input surface. Optional local vision requires a separate
-download through `install-vision.ps1`. A screenshot sent to a cloud model goes to that model provider.
-See [desktop behavior and limits](docs/SAFETY.md).
+## For developers and agents
 
-The [alternatives review](docs/opencode-alternatives-2026-10-18.md) compares pinned GitHub sources
-and explains the changes adopted in 1.0.0. Other projects were reviewed as source, not benchmarked.
-
-## Verify
+- [Installation procedure](docs/AGENT_SETUP.md) and [runtime skill](opencode/SKILL.md)
+- [Repository map and contribution rules](AGENTS.md) and [agent index](llms.txt)
+- [Validation reports](docs/VALIDATION.md) and [release process](docs/PUBLISHING.md)
+- [Report an issue](https://github.com/datuloar/open-code-computer-use-win/issues). Include the version and action. Remove private window titles, screenshots and secrets.
 
 ```powershell
 node src/verify.js
 node test/run.mjs
 ```
 
-These checks do not drive the desktop. For a real input test in a dedicated fixture window:
-
-```powershell
-node src/cli.js self-test
-```
-
-The fixture must stay visible and accept input. It saves `report.json` and screenshots in its
-reported temp folder. Physical ESC needs a separate human check. See [validation](docs/VALIDATION.md)
-for the OpenCode integration test and the limits of the recorded results.
-
-## Publish and maintain
-
-Follow [PUBLISHING.md](docs/PUBLISHING.md) to build a release ZIP or publish a version tag.
-GitHub Actions runs static checks and unit tests on pushes and pull requests;
-version tags build a ZIP and SHA256 checksum file.
-
-The package and skill are `opencode-computer-use`, the CLI is `opencode-cu`, and the MCP name
-is `computer`. The root package export is the native OpenCode plugin. Contributors should read
-[AGENTS.md](AGENTS.md).
+These checks send no desktop input. The [validation guide](docs/VALIDATION.md) covers the
+isolated Windows fixtures and OpenCode integration tests.
 
 ## CLI reference
 
-Use `bin\opencode-cu.cmd <command>` for the OpenCode appearance or `node src/cli.js <command>`
-for the shared CLI. The command list below is generated from `src/commands.js` during packaging.
+<details>
+<summary>Show all commands</summary>
+
+Use `.\bin\opencode-cu.cmd <command>` or `node src/cli.js <command>`.
+The release builder generates this list from `src/commands.js`.
 
 {{CLI_REFERENCE}}
 
+</details>
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)

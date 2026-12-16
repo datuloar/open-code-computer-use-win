@@ -1,0 +1,21 @@
+# OpenCode Computer Use for Windows
+
+> Windows MCP server, OpenCode plugin, skill and CLI. Use background automation for a covered app while the user works elsewhere. Use foreground tools for authorized desktop work. Requires an unlocked Windows desktop, Windows PowerShell 5.1 and Node.js 18+.
+
+## Installation
+
+- [Setup for agents](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/AGENT_SETUP.md): install from a permanent checkout or extracted ZIP, preserve providers and verify discovery.
+- [Releases and checksums](https://github.com/datuloar/open-code-computer-use-win/releases/latest): use the versioned opencode-computer-use ZIP.
+- [Install, update and remove](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/INSTALL.md): use install-opencode.ps1 with -Mode BackgroundOnly for the restricted MCP surface or -Mode Both for all tools.
+
+## Runtime
+
+- [OpenCode skill](https://github.com/datuloar/open-code-computer-use-win/blob/main/opencode/SKILL.md): opencode-computer-use, MCP server computer, native plugin opencode/plugin.js.
+- [Background tool calls](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md): computer_windows, computer_background bind by observed PID, inspect, act and verify, computer_indicator stop.
+- [Safety](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/SAFETY.md): physical ESC means stop. Never switch to global input after a background refusal.
+- [CLI reference](https://github.com/datuloar/open-code-computer-use-win#cli-reference): opencode-cu commands.
+
+## Development
+
+- [Repository instructions](https://github.com/datuloar/open-code-computer-use-win/blob/main/AGENTS.md): source map, invariants and required checks.
+- [Validation](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/VALIDATION.md): reproducible tests and limits.

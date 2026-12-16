@@ -58,7 +58,7 @@ function atomicWrite(file, content) {
   finally { if (existsSync(staged)) unlinkSync(staged); }
 }
 
-export function installOpenCode({ configDir, configPath, node = process.execPath, uninstall = false, model, announceSeconds, write = atomicWrite }) {
+export function installOpenCode({ configDir, configPath, node = process.execPath, uninstall = false, model, mode, announceSeconds, write = atomicWrite }) {
   const directory = resolve(configDir || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'opencode'));
   const jsonc = join(directory, 'opencode.jsonc');
   const file = resolve(configPath || process.env.OPENCODE_CONFIG || (existsSync(jsonc) ? jsonc : join(directory, 'opencode.json')));
@@ -73,7 +73,7 @@ export function installOpenCode({ configDir, configPath, node = process.execPath
     if (config.plugin) config.plugin = config.plugin.filter((plugin) => !isOurPlugin(plugin));
     if (config.mcp?.[SERVER_NAME]?.command?.[1] === join(root, 'opencode', 'mcp.js')) delete config.mcp[SERVER_NAME];
   } else {
-    configureOpenCode(config, { node, announceSeconds });
+    configureOpenCode(config, { node, announceSeconds, mode });
     if (model !== undefined) {
       if (typeof model !== 'string' || !/^[^\s/]+\/\S+$/.test(model)) throw new Error('model must be provider/model');
       config.model = model;
@@ -130,11 +130,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     const options = {};
     for (let i = 0; i < args.length; i++) {
       if (args[i] === '--uninstall') options.uninstall = true;
-      else if (['--config-dir', '--config', '--model', '--announce-seconds'].includes(args[i])) {
+      else if (['--config-dir', '--config', '--model', '--mode', '--announce-seconds'].includes(args[i])) {
         const flag = args[i];
         const value = args[++i];
         if (!value || value.startsWith('--')) throw new Error(`${flag} needs a value`);
-        const key = { '--config-dir': 'configDir', '--config': 'configPath', '--model': 'model', '--announce-seconds': 'announceSeconds' }[flag];
+        const key = { '--config-dir': 'configDir', '--config': 'configPath', '--model': 'model', '--mode': 'mode', '--announce-seconds': 'announceSeconds' }[flag];
         options[key] = value;
       } else throw new Error(`unknown installer argument: ${args[i]}`);
     }

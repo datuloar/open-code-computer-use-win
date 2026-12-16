@@ -16,6 +16,7 @@ public class Indicator : ApplicationContext
     private readonly bool _quiet;
     private readonly Stopwatch _clock = new Stopwatch();
     private readonly PointerRenderer _pointerRenderer;
+    private readonly BackgroundWindow _background;
     private readonly PanelState _state = new PanelState();
 
     private EdgeGlow _edge;
@@ -33,8 +34,16 @@ public class Indicator : ApplicationContext
     private bool _ready;
     private System.Threading.Mutex _ownership;
 
-    public Indicator(bool quiet, int announceSeconds, bool hideCursor)
+    public Indicator(bool quiet, int announceSeconds, bool hideCursor, string target)
     {
+        bool background = !string.IsNullOrEmpty(target);
+        if (background)
+        {
+            if (quiet || hideCursor) throw new InvalidOperationException("background mode keeps a visible panel and the system cursor");
+            _background = BackgroundWindow.Open(target);
+            _background.Validate(true);
+            _state.Background = _background.Label();
+        }
         _ownership = new System.Threading.Mutex(false, "Local\\OpenCodeCuIndicator");
         bool acquired;
         try { acquired = _ownership.WaitOne(0); }
@@ -47,20 +56,24 @@ public class Indicator : ApplicationContext
         }
         _quiet = quiet;
         _announceSeconds = announceSeconds;
-        _pointerRenderer = new PointerRenderer(System.Windows.Forms.Cursor.Position, hideCursor);
+        if (!background) _pointerRenderer = new PointerRenderer(System.Windows.Forms.Cursor.Position, hideCursor);
         if (System.IO.File.Exists(StateFiles.CursorHidden)) SystemCursors.Restore();
 
         StateFiles.Delete(StateFiles.Ready);
         StateFiles.Write(StateFiles.Touch, DateTime.UtcNow.ToString("O"));
         StateFiles.Write(StateFiles.Pid, Process.GetCurrentProcess().Id + " " + StartTicks());
         StateFiles.Write(StateFiles.Owner, Environment.GetEnvironmentVariable("OPENCODE_CU_OWNER") ?? "");
+        StateFiles.Write(StateFiles.Mode, background ? "background " + target : "drive");
         StateFiles.Delete(StateFiles.Action);
         if (hideCursor) SystemCursors.Hide();
 
         Rectangle screen = Screen.PrimaryScreen.Bounds;
         ShowChrome(screen);
-        _pointer = new LayeredWindow(new Rectangle(0, 0, PointerRenderer.Size, PointerRenderer.Size));
-        _pointer.Show();
+        if (!background)
+        {
+            _pointer = new LayeredWindow(new Rectangle(0, 0, PointerRenderer.Size, PointerRenderer.Size));
+            _pointer.Show();
+        }
 
         _hookProc = OnKeyDown;
         _hook = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, _hookProc, IntPtr.Zero, 0);
@@ -129,6 +142,7 @@ public class Indicator : ApplicationContext
                 UpdatePanel();
                 StateFiles.Write(StateFiles.Ready, StateFiles.Read(StateFiles.Pid));
                 _ready = true;
+                if (_pointerRenderer == null) { _edge.Dispose(); _edge = null; }
                 if (_quiet)
                 {
                     _panel.Dispose();
@@ -137,6 +151,7 @@ public class Indicator : ApplicationContext
                     _edge = null;
                 }
             }
+            if (_pointerRenderer == null) return;
             _pointerRenderer.Track(System.Windows.Forms.Cursor.Position, LeftButtonDown(), RightButtonDown());
             _pointerRenderer.Draw(_pointer);
         }
@@ -149,8 +164,9 @@ public class Indicator : ApplicationContext
 
     private bool StopRequested()
     {
-        if (_finished || StateFiles.StopRequested())
+        if (_finished || StateFiles.StopRequested() || (_background != null && !_background.Inactive()))
         {
+            StateFiles.Delete(StateFiles.Ready);
             if (_escaped) StateFiles.Write(StateFiles.HumanStop, DateTime.UtcNow.ToString("O"));
             StateFiles.Delete(StateFiles.Stop);
             ExitThread();
@@ -198,10 +214,10 @@ public class Indicator : ApplicationContext
 
     private void PresentChrome()
     {
-        if (_edge == null) return;
+        if (_panel == null) return;
         double elapsed = _clock.Elapsed.TotalSeconds;
         bool announcing = elapsed < _announceSeconds;
-        _edge.Present(announcing ? AnnounceAlpha : PulseAlpha(elapsed));
+        if (_edge != null) _edge.Present(announcing ? AnnounceAlpha : PulseAlpha(elapsed));
         if (_ticks % 2 == 0) UpdatePanel();
     }
 
@@ -260,6 +276,7 @@ public class Indicator : ApplicationContext
             StateFiles.Delete(StateFiles.Stop);
             StateFiles.Delete(StateFiles.Pid);
             StateFiles.Delete(StateFiles.Owner);
+            StateFiles.Delete(StateFiles.Mode);
             StateFiles.Delete(StateFiles.Touch);
             StateFiles.Delete(StateFiles.Heartbeat);
             StateFiles.Delete(StateFiles.Ready);

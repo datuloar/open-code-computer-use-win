@@ -53,7 +53,7 @@ test('the help lists every command and no command that does not exist', () => {
 
 test('only the command that injects input is gated', () => {
   const gated = COMMANDS.filter((command) => command.gated).map((command) => command.name).sort();
-  assert.deepEqual(gated, ['click', 'clipboard', 'drag', 'focus', 'invoke', 'key', 'keys', 'move', 'run', 'tap', 'type', 'wait-window', 'wheel']);
+  assert.deepEqual(gated, ['background', 'click', 'clipboard', 'drag', 'focus', 'invoke', 'key', 'keys', 'move', 'run', 'tap', 'type', 'wait-window', 'wheel']);
 });
 
 test('references require an observed row, tree depth and fingerprint', () => {

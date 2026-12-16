@@ -9,16 +9,20 @@ guidance; the runtime desktop workflow is in [opencode/SKILL.md](../opencode/SKI
 2. Confirm that you are on Windows outside WSL. Locate the permanent repository folder,
    `node.exe`, Windows PowerShell 5.1 and OpenCode. Record versions without printing credentials.
 3. Run `node src/verify.js` and `node test/run.mjs` from the repository root. Stop on failure.
-4. Run the supported installer:
+4. Choose the requested scope. For background work while the user keeps the desktop, run
+   the following command. Use `-Mode Both` for explicitly requested foreground and background
+   control. Omit the mode on a routine update to preserve the installed choice.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -Mode BackgroundOnly
 ```
 
 5. Ask the user to restart OpenCode when the running instance cannot reload its configuration.
    Then run `opencode mcp list` and `opencode debug skill`.
 6. Confirm `computer` is connected and `opencode-computer-use` is discoverable. In a new OpenCode
    session, call `computer_windows`. Report success only when the actual tool returned windows.
+   In BackgroundOnly, confirm the computer tools are windows, background and indicator (stop).
+   See [the background workflow](BACKGROUND.md) before operating an inactive app.
 
 Use `-ConfigDir` and `-ConfigPath` when the user has a custom configuration. Do not overwrite the
 whole config or register only the MCP server: the native plugin supplies instructions and lifecycle
@@ -52,16 +56,17 @@ and skill discovery results, OpenCode and Node versions, and any restart still n
 print config values or credentials. Distinguish static validation, actual MCP connection, desktop
 input tests and a model completing a task.
 
-For updates, stay in the existing installation folder and rerun its installer. Keep the installation folder in place. To relocate it, uninstall from the current folder and
+For updates, stay in the existing installation folder and rerun its installer.
+To relocate it, uninstall from the current folder and
 install from the new one. Do not overwrite an unrelated computer server. Preserve user edits and other
 MCP servers. Use the same installer with `-Uninstall` for removal.
 
 ## A prompt users can give a setup agent
 
 ```text
-Install this repository as a local OpenCode computer-use integration on my Windows machine.
+Install https://github.com/datuloar/open-code-computer-use-win for OpenCode on Windows.
 Read AGENTS.md and docs/AGENT_SETUP.md. Keep the repository in a permanent folder. Use
-install-opencode.ps1 and preserve my models, providers, credentials and unrelated MCP servers.
+install-opencode.ps1 -Mode BackgroundOnly. Preserve my models, providers and other MCP servers.
 Verify the contract, unit tests, computer MCP connection and opencode-computer-use skill.
 Use only window observation for the first check; do not click or type in my applications.
 Tell me whether I must restart OpenCode and where the configuration backup is stored.

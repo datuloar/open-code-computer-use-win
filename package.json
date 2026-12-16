@@ -1,7 +1,7 @@
 {
   "name": "opencode-computer-use",
-  "version": "1.1.0",
-  "description": "Windows desktop tools for OpenCode: UI Automation, OCR, screenshots and gated mouse/keyboard input with a visible ESC indicator.",
+  "version": "1.2.0",
+  "description": "Windows MCP server, OpenCode plugin and CLI for computer use. Automate a covered app while you keep typing in another, or use guided desktop input, UI Automation and OCR.",
   "type": "module",
   "main": "opencode/plugin.js",
   "exports": {
@@ -23,6 +23,7 @@
     "install-vision.ps1",
     "opencode",
     "README.md",
+    "llms.txt",
     "LICENSE",
     "test",
     "AGENTS.md"
@@ -35,6 +36,14 @@
   ],
   "keywords": [
     "opencode",
+    "opencode-plugin",
+    "opencode-skill",
+    "mcp-server",
+    "model-context-protocol",
+    "windows-automation",
+    "background-automation",
+    "ui-automation",
+    "ocr",
     "mcp",
     "computer-use",
     "gui-automation",

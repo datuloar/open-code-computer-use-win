@@ -8,6 +8,7 @@ import OpenCodeComputerUse from '../opencode/plugin.js';
 const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PUBLISHED = ['src', 'backends', 'bin', 'opencode', 'install-opencode.ps1'];
 const REQUIRED = ['opencode/plugin.js', 'opencode/mcp.js', 'opencode/SKILL.md', 'opencode/INSTRUCTIONS.md',
+  'opencode/BACKGROUND.md', 'src/background.js',
   'src/cli.js', 'src/opencode.js', 'src/install-opencode.js', 'backends/windows.ps1', 'bin/opencode-cu.cmd', 'install-opencode.ps1'];
 
 export function documentedCommands(text) {

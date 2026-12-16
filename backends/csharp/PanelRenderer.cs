@@ -43,6 +43,9 @@ public sealed class PanelRenderer : IDisposable
 
     public static string Title(PanelState state)
     {
+        if (!string.IsNullOrEmpty(state.Background))
+            return Theme.AppName + " | Background | " + state.Background +
+                (state.Announcing ? " in " + Math.Max(1, state.SecondsLeft) + "s" : "");
         if (!state.Announcing) return Theme.AppName + " is controlling your computer";
         return Theme.AppName + " takes control in " + Math.Max(1, state.SecondsLeft) + "s";
     }
@@ -93,7 +96,8 @@ public sealed class PanelRenderer : IDisposable
             + layout.HintWidth;
         if (layout.TitleWidth > ceiling - fixedWidth)
         {
-            layout.Title = Theme.AppName + (state.Announcing ? " " + Math.Max(1, state.SecondsLeft) + "s" : " on");
+            layout.Title = (string.IsNullOrEmpty(state.Background) ? Theme.AppName : "Background")
+                + (state.Announcing ? " " + Math.Max(1, state.SecondsLeft) + "s" : " on");
         }
         layout.Title = Fit(graphics, layout.Title, _title, Math.Max(0, ceiling - fixedWidth));
         layout.TitleWidth = graphics.MeasureString(layout.Title, _title, int.MaxValue, _format).Width;

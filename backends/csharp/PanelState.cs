@@ -9,6 +9,7 @@ public sealed class PanelState
     public double Pulse;
     public string Action;
     public double ActionOpacity;
+    public string Background;
 
     public PanelState()
     {
@@ -21,6 +22,7 @@ public sealed class PanelState
             && other.Announcing == Announcing
             && other.SecondsLeft == SecondsLeft
             && other.Action == Action
+            && other.Background == Background
             && Math.Abs(other.Remaining - Remaining) < 0.01
             && Math.Abs(other.Pulse - Pulse) < 0.02
             && Math.Abs(other.ActionOpacity - ActionOpacity) < 0.02;
@@ -34,6 +36,7 @@ public sealed class PanelState
         copy.Remaining = Remaining;
         copy.Pulse = Pulse;
         copy.Action = Action;
+        copy.Background = Background;
         copy.ActionOpacity = ActionOpacity;
         return copy;
     }

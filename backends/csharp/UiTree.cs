@@ -65,9 +65,9 @@ public static class UiTree
         return name.Length > 0 ? name : "(untitled window)";
     }
 
-    public static string Dump(AutomationElement window, int maxDepth, bool all, bool json, bool numbered)
+    public static string Dump(AutomationElement window, int maxDepth, bool all, bool json, bool numbered, BackgroundWindow scope = null)
     {
-        List<Node> nodes = Collect(window, maxDepth, all, TreeCap + 1);
+        List<Node> nodes = Collect(window, maxDepth, all, TreeCap + 1, scope);
         bool truncated = nodes.Count > TreeCap;
         if (truncated) nodes.RemoveAt(nodes.Count - 1);
         if (numbered)
@@ -86,12 +86,14 @@ public static class UiTree
         for (int index = 0; index < nodes.Count; index++) text.AppendLine(nodes[index].Line());
         if (truncated)
         {
-            text.AppendLine("... cut at " + TreeCap + " elements: narrow it with opencode-cu find <text> or a smaller --depth");
+            text.AppendLine("... cut at " + TreeCap + (scope == null
+                ? " elements: narrow it with opencode-cu find <text> or a smaller --depth"
+                : " elements. Use tree with a smaller depth or capture the bound window."));
         }
         return text.ToString().TrimEnd();
     }
 
-    private static string WindowKey(AutomationElement window)
+    public static string WindowKey(AutomationElement window)
     {
         IntPtr handle = Handle(Usable(window));
         if (handle == IntPtr.Zero) throw new InvalidOperationException("cannot identify this window");
@@ -109,7 +111,7 @@ public static class UiTree
             return prefix + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(data)), 0, 8).Replace("-", "").ToLowerInvariant();
     }
 
-    public static Node Resolve(AutomationElement window, string needle, string role, string reference)
+    public static Node Resolve(AutomationElement window, string needle, string role, string reference, bool allowDisabled = false, BackgroundWindow scope = null)
     {
         if (string.IsNullOrEmpty(reference))
         {
@@ -122,11 +124,11 @@ public static class UiTree
             !int.TryParse(fields[0], out number) || number < 1 || number > TreeCap ||
             !int.TryParse(fields[1], out depth) || depth < 1 || depth > 20)
             throw new ArgumentException("use one complete reference from a numbered tree");
-        List<Node> nodes = Collect(window, depth, false, number);
+        List<Node> nodes = Collect(window, depth, false, number, scope);
         if (nodes.Count < number || Reference(WindowKey(window), nodes[number - 1], number, depth) != reference)
             throw new InvalidOperationException("stale control reference; read a new numbered tree");
         Node selected = nodes[number - 1];
-        if (!selected.Enabled) throw new InvalidOperationException("the referenced control is disabled");
+        if (!selected.Enabled && !allowDisabled) throw new InvalidOperationException("the referenced control is disabled");
         return selected;
     }
 
@@ -137,12 +139,17 @@ public static class UiTree
 
     public static void Recheck(AutomationElement window, Node node)
     {
+        RecheckElement(window, node);
+        EnsureVisibleAt(window, node);
+    }
+
+    public static void RecheckElement(AutomationElement window, Node node)
+    {
         Usable(window);
         AutomationElement current = node.Element.GetUpdatedCache(Properties());
         Node live = Read(current, node.Depth);
         if (live == null || !live.Enabled || live.Json() != node.Json() || !Automation.Compare(current, node.Element))
             throw new InvalidOperationException("control changed; refresh the tree before acting");
-        EnsureVisibleAt(window, node);
     }
 
     public static string Search(AutomationElement window, string needle, bool json, string role = "")
@@ -238,7 +245,7 @@ public static class UiTree
         return false;
     }
 
-    private static IntPtr Handle(AutomationElement window)
+    public static IntPtr Handle(AutomationElement window)
     {
         try
         {
@@ -271,13 +278,13 @@ public static class UiTree
         return matches;
     }
 
-    private static List<Node> Collect(AutomationElement window, int maxDepth, bool all, int cap)
+    private static List<Node> Collect(AutomationElement window, int maxDepth, bool all, int cap, BackgroundWindow scope = null)
     {
         Warmup(window);
         List<Node> nodes = new List<Node>();
         using (Properties().Activate())
         {
-            Walk(window, 0, maxDepth, all, cap, nodes);
+            Walk(window, 0, maxDepth, all, cap, nodes, scope);
         }
         return nodes;
     }
@@ -291,10 +298,12 @@ public static class UiTree
         request.Add(AutomationElement.BoundingRectangleProperty);
         request.Add(AutomationElement.IsEnabledProperty);
         request.Add(AutomationElement.IsOffscreenProperty);
+        request.Add(AutomationElement.ProcessIdProperty);
+        request.Add(AutomationElement.NativeWindowHandleProperty);
         return request;
     }
 
-    private static void Walk(AutomationElement element, int depth, int maxDepth, bool all, int cap, List<Node> nodes)
+    private static void Walk(AutomationElement element, int depth, int maxDepth, bool all, int cap, List<Node> nodes, BackgroundWindow scope)
     {
         if (nodes.Count >= cap || depth > maxDepth) return;
         AutomationElementCollection children;
@@ -308,9 +317,16 @@ public static class UiTree
         }
         for (int index = 0; index < children.Count && nodes.Count < cap; index++)
         {
+            if (scope != null)
+            {
+                if (children[index].Cached.ProcessId != scope.Pid) continue;
+                IntPtr handle = new IntPtr(children[index].Cached.NativeWindowHandle);
+                if (handle != IntPtr.Zero && Native.GetAncestor(handle, Native.GA_ROOT) != scope.Handle) continue;
+            }
             Node node = Read(children[index], depth);
-            if (node != null && (all || node.Worth())) nodes.Add(node);
-            Walk(children[index], depth + 1, maxDepth, all, cap, nodes);
+            if (node != null && (all || node.Worth() || (scope != null && (node.Role == "Edit" || node.Role == "Document"))))
+                nodes.Add(node);
+            Walk(children[index], depth + 1, maxDepth, all, cap, nodes, scope);
         }
     }
 

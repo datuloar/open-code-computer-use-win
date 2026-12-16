@@ -7,6 +7,7 @@ import {
   cursorMayBeHidden,
   humanStopSeconds,
   indicatorIsUp,
+  indicatorMode,
   indicatorOwner,
   indicatorProcessAlive,
   indicatorReady,
@@ -17,13 +18,15 @@ import {
   sleep,
   useHost,
 } from './backend.js';
-import { commandIsGated, controlArgs, controlRole, findCommand } from './commands.js';
+import { controlArgs, controlRole, findCommand, requireCommandAccess } from './commands.js';
+import { backgroundActions, backgroundCli, backgroundImage, backgroundWrites, parseBackground } from './background.js';
 import { BackendHost } from './host.js';
 import { ToolError } from './tool-error.js';
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const MAX_WAIT_SECONDS = 30;
+const BACKGROUND_ONLY = (process.env.OPENCODE_CU_BACKGROUND_ONLY ?? '0') !== '0';
 const OWNER = process.env.OPENCODE_CU_OWNER || `mcp:${randomUUID()}`;
 const requests = new Map();
 let activeRequest = null;
@@ -41,6 +44,7 @@ async function stopOwnedIndicator() {
 }
 
 const INSTRUCTIONS =
+  'For concurrent work use background bind with pid, then target and full refs. Never fall back to foreground input. ' +
   'Windows desktop control. Use physical screen pixels. Read first. ui_tree/find list controls, ' +
   'read_text is OCR; see gives local visual answers as text even to non-vision models. Act with tap ' +
   '(by name) or click (by point), then read again to verify. Input tools start the on-screen ' +
@@ -108,8 +112,19 @@ function controlCli(action, args) {
 
 export const TOOLS = [
   {
+    name: 'background',
+    description: 'Operate one inactive window. Bind pid, reuse target and full ref. Use capture frame for window-local points. Verify each action.',
+    inputSchema: schema({
+      action: { type: 'string', enum: backgroundActions }, ...target, target: { type: 'string' },
+      ref: { type: 'string' }, value: { type: 'string', maxLength: 2000 }, depth: { type: 'integer', minimum: 1, maximum: 20 },
+      frame: { type: 'string' }, ...point, to_x: { type: 'integer' }, to_y: { type: 'integer' },
+    }, ['action']),
+    gated: (args) => backgroundWrites(args?.action),
+    cli: backgroundCli,
+  },
+  {
     name: 'see',
-    description: 'See the screen through local vision and get a text answer. Ask a specific question; crop to the relevant window for speed.',
+    description: 'Ask local vision about a screen region. Returns text.',
     inputSchema: schema({ question: { type: 'string', maxLength: 2000 }, ...region }, ['question']),
     cli: (args) => ['see', args.question, ...regionArgs(args, '--region')],
   },
@@ -150,24 +165,20 @@ export const TOOLS = [
   },
   {
     name: 'read_text',
-    description:
-      'Read the screen or a region as text with Windows OCR; every line comes with the point to ' +
-      'click. Use for games, canvases and apps without a control tree.',
+    description: 'Windows OCR with a point per line. Crop to the relevant region.',
     inputSchema: schema({ ...region, lang: { type: 'string', description: 'en-US, ru, ...; default user language' } }),
     cli: (args) => ['read', ...regionArgs(args, '--region'), ...(args.lang ? ['--lang', String(args.lang)] : [])],
   },
   {
     name: 'screenshot',
-    description:
-      'Capture the screen or a region as a PNG. Use a region; a full screen is expensive. Returns ' +
-      'the image and its file path.',
+    description: 'Return a PNG and path. Prefer a small screen region.',
     inputSchema: schema(region),
     image: true,
     cli: (args) => ['shot', ...regionArgs(args, '--region')],
   },
   {
     name: 'click',
-    description: 'Click an observed physical screen point. Prefer tap for a uniquely named control; refresh points after layout changes.',
+    description: 'Click fresh screen coordinates. Prefer tap for named controls.',
     inputSchema: schema(
       { ...point, ...pin, button: { type: 'string', enum: ['left', 'right', 'middle', 'double', 'triple'] } },
       ['x', 'y'],
@@ -184,7 +195,7 @@ export const TOOLS = [
   },
   {
     name: 'drag',
-    description: 'Press at one point, glide to another, release: sliders, selections, drag and drop.',
+    description: 'Drag between two observed screen points.',
     inputSchema: schema(
       { ...point, to_x: { type: 'integer' }, to_y: { type: 'integer' } },
       ['x', 'y', 'to_x', 'to_y'],
@@ -194,9 +205,7 @@ export const TOOLS = [
   },
   {
     name: 'scroll',
-    description:
-      'Scroll by notches at a point: negative scrolls down (or right), positive up (or left). ' +
-      'A screenful is about 5 notches.',
+    description: 'Scroll by notches. Negative moves down or right.',
     inputSchema: schema(
       { notches: { type: 'integer' }, ...point, horizontal: { type: 'boolean' } },
       ['notches'],
@@ -211,7 +220,7 @@ export const TOOLS = [
   },
   {
     name: 'type',
-    description: 'Type up to 2000 characters into the focused control; newline is Enter and tab is Tab. Inspect partial text before retrying a failed call.',
+    description: 'Type into focus. Newline sends Enter. Check partial text before retrying.',
     inputSchema: schema({ ...pin, text: { type: 'string', maxLength: 2000 } }, ['text']),
     gated: true,
     cli: (args) => ['type', String(args.text)],
@@ -299,8 +308,8 @@ async function runCli(argv, signal, guard) {
   const previous = sink;
   sink = [];
   try {
-    if (commandIsGated(command, args)) requireIndicator();
-    await command.run(args, { signal, guard });
+    requireCommandAccess(command, args);
+    await command.run(args, { signal, guard, mcp: true });
     return sink.join('\n').trim();
   } finally {
     sink = previous;
@@ -317,14 +326,16 @@ function refuseAfterHumanStop() {
   }
 }
 
-async function startIndicator(hideCursor) {
+async function startIndicator(hideCursor, target) {
   if (indicatorIsUp() && indicatorOwner() !== OWNER)
     throw new ToolError('another computer-use client owns the desktop; wait for it to stop');
+  if (indicatorIsUp() && indicatorMode() !== (target ? 'background ' + target : 'drive'))
+    throw new ToolError('stop the current indicator before switching modes or windows');
   refuseAfterHumanStop();
-  return runCli(['overlay', ...(hideCursor ? ['--hide-cursor'] : [])]);
+  return runCli(['overlay', ...(target ? ['--background', target] : []), ...(hideCursor ? ['--hide-cursor'] : [])]);
 }
 
-async function ensureIndicator() {
+async function ensureIndicator(target) {
   refuseAfterHumanStop();
   if (cursorMayBeHidden() && !indicatorProcessAlive()) await ps(['overlay', 'restore-cursor']);
   if (indicatorIsUp() && indicatorProcessAlive()) {
@@ -336,23 +347,44 @@ async function ensureIndicator() {
       if (Date.now() >= deadline) throw new ToolError('the indicator did not finish the countdown');
       await sleep(50);
     }
+    requireIndicator(target);
     return '';
   }
   refuseAfterHumanStop();
-  return `${await startIndicator(false)}\n`;
+  return `${await startIndicator(false, target)}\n`;
+}
+
+export function isInputTool(tool, input) {
+  return typeof tool?.gated === 'function' ? tool.gated(input) : Boolean(tool?.gated);
+}
+
+export function publishedTools(restricted = BACKGROUND_ONLY) {
+  if (!restricted) return TOOLS;
+  const stop = TOOLS.find((tool) => tool.name === 'indicator');
+  return [...TOOLS.filter((tool) => ['windows', 'background'].includes(tool.name)),
+    { ...stop, description: 'Stop background control.', inputSchema: schema({ action: { type: 'string', enum: ['stop'] } }, ['action']) }];
 }
 
 async function callTool(name, args, signal) {
-  const tool = TOOLS.find((entry) => entry.name === name);
+  const tool = publishedTools().find((entry) => entry.name === name);
   if (!tool) throw new ToolError(`unknown tool "${name}"`);
   const input = args === undefined ? {} : args;
   validateArguments(tool.inputSchema, input);
   signal?.throwIfAborted();
+  if (name === 'background' && indicatorIsUp() && indicatorOwner() !== OWNER)
+    throw new ToolError('another computer-use client owns the desktop; wait for it to stop');
+  if (indicatorIsUp() && indicatorMode().startsWith('background ') &&
+      !(name === 'indicator' && input.action === 'stop') &&
+      !(name === 'background' && indicatorMode() === 'background ' + input.target))
+    throw new ToolError('another mode or target is blocked during background work; stop the indicator first');
   if (tool.local) return { content: [{ type: 'text', text: await tool.local(input, signal) }] };
   const argv = tool.cli(input);
+  const gated = isInputTool(tool, input);
+  const background = name === 'background' ? parseBackground(argv.slice(1)) : null;
   let guard;
-  if (tool.gated) {
+  if (gated) {
     refuseAfterHumanStop();
+    if (background) guard = await ps(['background-check', ...background.operands, ''], 15000);
     const pid = input.pid === undefined ? '' : String(input.pid);
     if (name === 'type' || name === 'press') guard = await ps(['keyboard-target', pid]);
     if (name === 'tap' && !indicatorReady()) guard = await ps(['control-target', ...controlArgs(argv.slice(1))]);
@@ -360,10 +392,15 @@ async function callTool(name, args, signal) {
     if (name === 'drag') guard = await ps(['drag-target', ...argv.slice(1)]);
     signal?.throwIfAborted();
   }
-  const preface = tool.gated ? await ensureIndicator() : '';
+  const preface = gated ? await ensureIndicator(background?.target) : '';
   signal?.throwIfAborted();
   const text = `${preface}${await runCli(argv, signal, guard)}`.trim();
   signal?.throwIfAborted();
+  if (background?.action === 'capture') {
+    const image = backgroundImage(text);
+    return { content: [{ type: 'text', text: `FRAME ${image.frame} ${image.size} window-local pixels` },
+      { type: 'image', data: image.data, mimeType: 'image/png' }] };
+  }
   const content = [{ type: 'text', text }];
   if (tool.image) {
     const saved = /^SAVED (.+) \d+ bytes$/m.exec(text);
@@ -379,7 +416,7 @@ function validateArguments(schema, args) {
   }
   for (const [name, value] of Object.entries(args)) {
     const spec = schema.properties[name];
-    if (!spec) throw new ToolError(`unknown argument "${name}"`);
+    if (!Object.hasOwn(schema.properties, name)) throw new ToolError(`unknown argument "${name}"`);
     if (spec.type === 'integer' || spec.type === 'number') {
       if (typeof value !== 'number' || !Number.isFinite(value)) throw new ToolError(`${name} must be a number`);
       if (spec.type === 'integer' && !Number.isInteger(value)) throw new ToolError(`${name} must be an integer`);
@@ -393,7 +430,7 @@ function validateArguments(schema, args) {
     } else if (typeof value !== spec.type) {
       throw new ToolError(`${name} must be a ${spec.type}`);
     }
-    if (spec.type === 'string' && (name === 'text' ? value.length === 0 : !value.trim()))
+    if (spec.type === 'string' && name !== 'value' && (name === 'text' ? value.length === 0 : !value.trim()))
       throw new ToolError(`${name} must not be empty`);
     if (spec.maxLength !== undefined && value.length > spec.maxLength)
       throw new ToolError(`${name} must be at most ${spec.maxLength} characters; split it into smaller calls`);
@@ -439,20 +476,20 @@ export async function handle(message) {
         protocolVersion: PROTOCOLS.includes(requested) ? requested : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'opencode-computer-use', version: VERSION },
-        instructions: INSTRUCTIONS,
+        instructions: BACKGROUND_ONLY ? 'Background only. Bind one inactive window by pid, use full refs, verify changes and stop the indicator. Never switch focus.' : INSTRUCTIONS,
       });
     }
     case 'ping':
       return success(id, {});
     case 'tools/list':
       return success(id, {
-        tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+        tools: publishedTools().map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
       });
     case 'tools/call': {
       if (requests.has(id)) return failure(id, -32600, 'a request with this id is already running');
       const request = {
         controller: new AbortController(),
-        changesControl: Boolean(TOOLS.find((tool) => tool.name === params?.name)?.gated)
+        changesControl: isInputTool(TOOLS.find((tool) => tool.name === params?.name), params?.arguments)
           || (params?.name === 'indicator' && params?.arguments?.action === 'start'),
       };
       requests.set(id, request);

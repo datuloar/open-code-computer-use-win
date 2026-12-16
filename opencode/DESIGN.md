@@ -63,3 +63,15 @@ its content visible. The guide has no animation or clickable surface.
   a named button click reach the isolated fixture; programmatic stop removes the indicator;
   interruption blocks input; the replacement cursor is restored on stop or repaired after a kill.
   The status panel and ESC label are not clickable buttons and do not take keyboard focus.
+
+### Background indicator and setup
+
+- Legibility PASS. Rendered the C# panel at 100%, 150% and 200%. The regular width shows
+  Background, the process name and PID. At 360 design units the short title keeps the
+  countdown and ESC visible. The preview in `docs/background-indicator.png` uses sample data.
+- Interaction PASS. The two-window fixture recorded no focus loss during background actions.
+  The foreground editor kept receiving updates. Returning to the target closed the indicator.
+  No cursor ring or replacement pointer appeared in the background rendering path.
+- Documentation PASS. The README introduces both installer modes, links the setup guide,
+  gives a read-only first check and distinguishes a delivered action from a verified field
+  in the linked background reference. The Russian guide covers the same workflow.

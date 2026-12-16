@@ -6,13 +6,14 @@ import { COMMANDS } from './commands.js';
 
 const sourceRoot = fileURLToPath(new URL('..', import.meta.url));
 const directories = ['src', 'backends', 'bin', 'test', 'packaging'];
-const rootFiles = ['LICENSE', 'install-opencode.ps1', 'install-vision.ps1', 'package-opencode.ps1'];
-const adapterFiles = ['plugin.js', 'mcp.js', 'SKILL.md', 'INSTRUCTIONS.md', 'DESIGN.md'];
+const rootFiles = ['LICENSE', 'llms.txt', 'install-opencode.ps1', 'install-vision.ps1', 'package-opencode.ps1'];
+const adapterFiles = ['plugin.js', 'mcp.js', 'SKILL.md', 'INSTRUCTIONS.md', 'BACKGROUND.md', 'DESIGN.md'];
 const documents = {
   'README.opencode.md': 'README.md',
   'AGENTS.opencode.md': 'AGENTS.md',
   'INSTALL.opencode.md': 'docs/INSTALL.md',
   'AGENT_SETUP.opencode.md': 'docs/AGENT_SETUP.md',
+  'BACKGROUND.opencode.md': 'docs/BACKGROUND.md',
   'SAFETY.opencode.md': 'docs/SAFETY.md',
   'PUBLISHING.opencode.md': 'docs/PUBLISHING.md',
   'VALIDATION.opencode.md': 'docs/VALIDATION.md',
@@ -81,6 +82,7 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
     add(path, sourceFile(root, path).toString('utf8').replaceAll('\r\n', '\n'));
   }
   add('docs/opencode-indicator.png', sourceFile(root, 'docs/opencode-indicator.png'));
+  add('docs/background-indicator.png', sourceFile(root, 'docs/background-indicator.png'));
   const alternatives = 'docs/opencode-alternatives-2026-10-18.md';
   add(alternatives, sourceFile(root, alternatives).toString('utf8').replaceAll('\r\n', '\n'));
   for (const [source, target] of Object.entries(documents)) {
@@ -92,7 +94,6 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
     add(target, body);
   }
   manifest.private = true;
-  manifest.description = 'Windows desktop tools for OpenCode: UI Automation, OCR, screenshots and gated mouse/keyboard input with a visible ESC indicator.';
   manifest.keywords = [...new Set([...(manifest.keywords || []), 'opencode', 'mcp'])];
   manifest.files = [...new Set(manifest.files.filter((path) => path !== 'test/desktop-fixture.ps1').concat('test', 'packaging', 'package-opencode.ps1', 'AGENTS.md'))];
   if (repository) {

@@ -1,5 +1,6 @@
 await import('./frontmatter.test.mjs');
 await import('./commands.test.mjs');
+await import('./background.test.mjs');
 await import('./control-wait.test.mjs');
 await import('./contract.test.mjs');
 await import('./mcp.test.mjs');

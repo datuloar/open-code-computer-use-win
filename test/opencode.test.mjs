@@ -24,6 +24,31 @@ after(() => {
   }
 });
 
+test('background-only mode persists, limits hooks and keeps one session in control', async () => {
+  const configDir = fixture();
+  const configPath = join(configDir, 'opencode.json');
+  const install = (mode) => installOpenCode({ configDir, configPath, mode });
+  const read = () => parseConfig(readFileSync(configPath, 'utf8'));
+  install('BackgroundOnly');
+  install();
+  const config = read();
+  assert.equal(config.mcp.computer.environment.OPENCODE_CU_BACKGROUND_ONLY, '1');
+  const hooks = createOpenCodeHooks({ owner: 'one', readOwner: () => 'one' });
+  await hooks.config(config);
+  assert.equal(basename(config.instructions.at(-1)), 'BACKGROUND.md');
+  const before = (sessionID, action, tool = 'computer_background') =>
+    hooks['tool.execute.before']({ tool, sessionID }, { args: { action } });
+  await assert.rejects(before('a', 'start', 'computer_indicator'), /only background/);
+  await assert.rejects(before('a', '', 'computer_click'), /only background/);
+  await before('a', 'tree');
+  await before('b', 'set');
+  await assert.rejects(before('a', 'toggle'), /another OpenCode/);
+  await before('b', 'stop', 'computer_indicator');
+  assert.throws(() => install('unknown'), /mode/);
+  install('Both');
+  assert.equal(read().mcp.computer.environment.OPENCODE_CU_BACKGROUND_ONLY, '0');
+});
+
 test('OpenCode guidance fits a bounded context and names only exposed tools', () => {
   const instructions = readFileSync(instructionsPath, 'utf8');
   const skill = readFileSync(new URL('../opencode/SKILL.md', import.meta.url), 'utf8');

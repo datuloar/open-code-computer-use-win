@@ -36,6 +36,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1
 The execution policy option applies to that PowerShell process. It does not change the machine's
 stored execution policy. Close and restart OpenCode after installation.
 
+## Choose a mode
+
+For work in an inactive app, run the installer with `-Mode BackgroundOnly` and restart OpenCode.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -Mode BackgroundOnly
+```
+
+The `computer` server exposes `computer_windows`, `computer_background` and stop-only
+`computer_indicator`. It rejects direct requests for hidden tools. The plugin also checks
+the mode before a call and loads the [background instructions](../opencode/BACKGROUND.md).
+See [background examples](BACKGROUND.md) for binding, editing and verification.
+
+Use `-Mode Both` for foreground and background tools. Installing without `-Mode` keeps the
+current setting and defaults to Both on a fresh install. This choice applies to the installed
+MCP server. It does not sandbox OpenCode or change other tools.
+
+For a standalone MCP client, register `node` and the absolute path to `opencode/mcp.js`
+as a local stdio command. Set `OPENCODE_CU_BACKGROUND_ONLY` to the string `1` in the server
+environment to restrict its tools. Leave it unset or use `0` for both modes. Standalone
+clients use unprefixed tool names and must manage indicator cleanup themselves.
+
 ## Confirm the connection
 
 ```powershell

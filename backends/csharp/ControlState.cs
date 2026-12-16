@@ -9,6 +9,11 @@ public static class ControlState
             throw new InvalidOperationException("max chars must be between 1 and 2000");
         UiTree.Node node = UiTree.Optional(window, name, role);
         if (node == null) return "{\"found\":false}";
+        return Describe(node, maxChars);
+    }
+
+    public static string Describe(UiTree.Node node, int maxChars)
+    {
         AutomationElement element = node.Element;
         node.Enabled = element.Current.IsEnabled;
         bool focused = element.Current.HasKeyboardFocus;
@@ -86,7 +91,7 @@ public static class ControlState
         return value.HasValue ? (value.Value ? "true" : "false") : "null";
     }
 
-    private static string Quote(string value)
+    public static string Quote(string value)
     {
         if (value == null) return "null";
         StringBuilder text = new StringBuilder("\"");

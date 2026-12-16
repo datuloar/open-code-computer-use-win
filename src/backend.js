@@ -198,13 +198,22 @@ export function cursorMayBeHidden() {
   return Number.isFinite(ageSeconds('opencode-cu.cursor'));
 }
 
-export function requireIndicator() {
-  if (indicatorIsUp() && process.env.OPENCODE_CU_OWNER && indicatorOwner() !== process.env.OPENCODE_CU_OWNER)
+export function indicatorMode() {
+  try { return readFileSync(temp('opencode-cu.mode'), 'utf8').trim(); }
+  catch { return ''; }
+}
+
+export function requireIndicator(target) {
+  if (indicatorIsUp() && indicatorOwner() !== (process.env.OPENCODE_CU_OWNER || ''))
     throw new ToolError('another computer-use client owns the desktop; wait for it to stop');
   if (Number.isFinite(humanStopSeconds()))
     throw new ToolError('Physical ESC stopped input. Only the user can run opencode-cu resume in a terminal.');
   if (indicatorIsUp() && indicatorProcessAlive()) {
-    if (indicatorReady()) return;
+    if (indicatorReady()) {
+      if (indicatorMode() !== (target ? 'background ' + target : 'drive'))
+        throw new ToolError('desktop mode or target changed; stop this session before switching');
+      return;
+    }
     throw new ToolError('the on-screen countdown is still running; wait for the announcement to finish');
   }
   throw new ToolError(

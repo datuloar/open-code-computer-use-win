@@ -18,7 +18,7 @@ async function until(check) {
   throw new Error('timed out waiting for the test fixture');
 }
 
-function sourceFingerprint(root) {
+export function sourceFingerprint(root) {
   const hash = createHash('sha256');
   const visit = (relative) => {
     for (const entry of readdirSync(join(root, relative), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
@@ -161,10 +161,12 @@ export async function runSelfTest({ root, cli, exec }) {
     await check('MCP focus starts a countdown and blocks concurrent input', async () => {
       const start = Date.now();
       const focusing = tool('focus', { pid: target.pid });
+      focusing.catch(() => {});
       await until(() => existsSync(state('alive')));
       assert.ok(!existsSync(state('ready')));
       assert.throws(() => callCli(['move', '100', '100']), /countdown/);
-      assert.throws(() => exec('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'backends', 'windows.ps1'), 'move', '100', '100']), /countdown/);
+      assert.throws(() => exec('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'backends', 'windows.ps1'),
+        'move', '100', '100'], testEnvironment), /countdown/);
       await focusing;
       assert.ok(Date.now() - start >= DEFAULT_ANNOUNCE_SECONDS * 1000);
       assert.ok(existsSync(state('ready')));
@@ -500,6 +502,9 @@ export async function runSelfTest({ root, cli, exec }) {
     await check('another MCP client cannot take or stop this desktop session', async () => {
       callCli(['overlay', '--announce', '0']);
       const owner = readFileSync(state('pid'), 'utf8');
+      const anonymous = { ...testEnvironment, OPENCODE_CU_OWNER: '' };
+      assert.throws(() => exec(process.execPath, [cli, 'overlay', '--announce', '0'], anonymous), /another computer-use client/);
+      assert.throws(() => exec(process.execPath, [cli, 'move', '100', '100'], anonymous), /another computer-use client/);
       assert.throws(() => exec(process.execPath, [cli, 'overlay', '--announce', '0'], { OPENCODE_CU_OWNER: 'foreign:test' }), /another computer-use client/);
       assert.throws(() => exec(process.execPath, [cli, 'overlay', '--stop'], { OPENCODE_CU_OWNER: 'foreign:test' }), /another computer-use client/);
       assert.throws(() => exec('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'backends', 'windows.ps1'),

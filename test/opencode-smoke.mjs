@@ -11,18 +11,20 @@ assert.ok(!indicatorIsUp(), 'stop the current computer-use session before this t
 assert.ok(!Number.isFinite(humanStopSeconds()), 'physical ESC stopped control; this test will not resume it');
 const folder = mkdtempSync(join(tmpdir(), 'opencode-cu-opencode-smoke-'));
 const configDir = join(folder, 'config', 'opencode');
-const installed = installOpenCode({ configDir, configPath: join(configDir, 'opencode.json') });
+const restricted = process.argv.includes('--background-only');
+const installed = installOpenCode({ configDir, configPath: join(configDir, 'opencode.json'), mode: restricted ? 'BackgroundOnly' : 'Both' });
 console.log(`OpenCode smoke artifacts: ${folder}`);
 const actions = [
   ['skill', { name: 'opencode-computer-use' }],
   ['computer_windows', {}],
-  ['computer_indicator', { action: 'start', hide_cursor: false }],
+  ['computer_indicator', restricted ? { action: 'stop' } : { action: 'start', hide_cursor: false }],
   ['read', { filePath: join(root, 'package.json'), offset: 1, limit: 5 }],
 ];
 let step = 0;
 let owner = '';
 let instructionsLoaded = false;
-const guidance = { toolChoice: false, smallObservations: false, inputVerification: false, sessionEfficiency: false,
+const guidance = restricted ? { background: false, restrictedCatalog: false, skillDiscovery: false } :
+  { background: false, toolChoice: false, smallObservations: false, inputVerification: false, sessionEfficiency: false,
   skillDiscovery: false, semanticVerification: false, conditionalReadiness: false, guardedActions: false };
 let stoppedBeforeFinal = false;
 let serverError = null;
@@ -36,25 +38,34 @@ const server = createServer(async (request, response) => {
     if (isMain) {
       const system = JSON.stringify(input.messages.filter((message) => ['system', 'developer'].includes(message.role)));
       writeFileSync(join(folder, 'tools.json'), JSON.stringify(input.tools, null, 2));
-      instructionsLoaded ||= system.includes('Windows desktop control in OpenCode');
-      guidance.toolChoice ||= system.includes('Use file and shell tools for code') && system.includes('computer_find');
-      guidance.smallObservations ||= system.includes('Do not take a full') && system.includes('observed window bounds');
-      guidance.inputVerification ||= system.includes('extra/duplicate characters') && system.includes('before retrying');
-      guidance.semanticVerification ||= system.includes('details: true') && system.includes('valueStatus') && system.includes('truncated');
-      guidance.conditionalReadiness ||= system.includes('conditional readiness') && system.includes('polls without input');
+      instructionsLoaded ||= system.includes(restricted ? 'Background windows only' : 'Windows desktop control in OpenCode');
       const schema = (name) => input.tools.find((tool) => tool.function?.name === 'computer_' + name)?.function.parameters.properties;
-      guidance.guardedActions ||= Boolean(schema('ui_tree')?.numbered && schema('tap')?.ref && schema('tap')?.method
-        && schema('highlight')?.ref && schema('type')?.pid && system.includes('computer_highlight'));
-      guidance.sessionEfficiency ||= system.includes('do not stop/restart after every click');
+      guidance.background ||= Boolean(schema('background')?.target && schema('background')?.ref && schema('background')?.frame
+        && system.includes('computer_background'));
+      if (restricted) {
+        const catalog = input.tools.map((tool) => tool.function?.name).filter((name) => name?.startsWith('computer_')).sort();
+        assert.deepEqual(catalog, ['computer_background', 'computer_indicator', 'computer_windows']);
+        assert.deepEqual(schema('indicator').action.enum, ['stop']);
+        guidance.restrictedCatalog = true;
+      } else {
+        guidance.toolChoice ||= system.includes('Use file and shell tools for code') && system.includes('computer_find');
+        guidance.smallObservations ||= system.includes('Do not take a full') && system.includes('observed window bounds');
+        guidance.inputVerification ||= system.includes('extra/duplicate characters') && system.includes('before retrying');
+        guidance.semanticVerification ||= system.includes('details: true') && system.includes('valueStatus') && system.includes('truncated');
+        guidance.conditionalReadiness ||= system.includes('conditional readiness') && system.includes('polls without input');
+        guidance.guardedActions ||= Boolean(schema('ui_tree')?.numbered && schema('tap')?.ref && schema('tap')?.method
+          && schema('highlight')?.ref && schema('type')?.pid && system.includes('computer_highlight'));
+        guidance.sessionEfficiency ||= system.includes('do not stop/restart after every click');
+      }
       guidance.skillDiscovery ||= input.tools.some((tool) => tool.function?.name === 'skill')
         && system.includes('Inspect and operate Windows apps, browser UI');
-      if (step === 3) {
+      if (step === 3 && !restricted) {
         owner = indicatorOwner();
         assert.match(owner, /^opencode:/);
         assert.ok(existsSync(join(tmpdir(), 'opencode-cu.ready')), 'countdown must finish before the next tool');
       }
       if (step === 4) {
-        stoppedBeforeFinal = !indicatorIsUp() && indicatorOwner() !== owner;
+        stoppedBeforeFinal = !indicatorIsUp() && (restricted || indicatorOwner() !== owner);
         assert.ok(stoppedBeforeFinal, 'native hook must stop the indicator before the read result reaches the model');
       }
       action = actions[step++] || null;
@@ -84,7 +95,8 @@ const server = createServer(async (request, response) => {
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const port = server.address().port;
-const binary = process.argv[2] || join(process.env.APPDATA, 'npm', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe');
+const binary = process.argv.slice(2).find((arg) => arg !== '--background-only') ||
+  join(process.env.APPDATA, 'npm', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe');
 const config = {
   model: 'cu-fixture/local',
   enabled_providers: ['cu-fixture'],

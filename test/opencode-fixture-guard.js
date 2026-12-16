@@ -13,6 +13,7 @@ export default async function FixtureGuard(_context, options = {}) {
   return {
     'tool.execute.before': async (input, output) => {
       if (!input.tool.startsWith('computer_')) return;
+      if (input.tool === 'computer_background') throw new Error('Background input requires the two-window test fixture.');
       if (['computer_click', 'computer_move', 'computer_drag'].includes(input.tool))
         throw new Error('This isolated test only permits named controls in its fixture. Use computer_focus and computer_tap for the named field.');
       if (['computer_focus', 'computer_tap'].includes(input.tool)) {

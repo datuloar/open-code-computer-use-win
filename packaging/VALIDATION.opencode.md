@@ -1,6 +1,6 @@
 # OpenCode Validation
 
-Version 1.1.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
+Version 1.2.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
 `OPENCODE_CU_*` settings and its own Windows state and backend protocol.
 The OpenCode theme is the default for every entry point.
 
@@ -10,7 +10,9 @@ The OpenCode theme is the default for every entry point.
 node src/verify.js
 node test/run.mjs
 node src/cli.js self-test
+node test/background-desktop.mjs
 node test/opencode-smoke.mjs
+node test/opencode-smoke.mjs --background-only
 ```
 
 Static and unit checks do not inject input. The desktop suite uses only its dedicated fixture
@@ -20,6 +22,35 @@ authorized provider usage and a visible fixture window.
 
 Physical ESC, elevated input, secure desktop and additional monitors are separate checks.
 Source comparisons do not establish task win rates against other products.
+
+## Version 1.2.0 on December 16, 2026
+
+The Windows machine ran Node.js 24.19.0 and OpenCode 1.18.25. The contract check and
+86 unit tests passed. The full catalog contains 18 MCP tools in 6,818 UTF-8 bytes.
+BackgroundOnly publishes three tools and limits indicator actions to stop.
+
+| Report | What the check covers |
+|---|---|
+| [Two-window test](https://github.com/datuloar/open-code-computer-use-win/blob/v1.2.0/docs/benchmarks/2026-12-16-v1.2.0-background.json) | 14 checks on two Windows Forms processes, one completely covering the other |
+| [Foreground test](https://github.com/datuloar/open-code-computer-use-win/blob/v1.2.0/docs/benchmarks/2026-12-16-v1.2.0-opencode.json) | 40 checks on the primary 2560 by 1440 display, including countdown, ownership, cancellation and cursor restoration |
+| [OpenCode with both modes](https://github.com/datuloar/open-code-computer-use-win/blob/v1.2.0/docs/benchmarks/2026-12-16-v1.2.0-smoke.json) | Plugin loading, window listing, background schema, foreground countdown and cleanup before another tool |
+| [OpenCode with BackgroundOnly](https://github.com/datuloar/open-code-computer-use-win/blob/v1.2.0/docs/benchmarks/2026-12-16-v1.2.0-smoke-background.json) | Restricted catalog and instructions, skill discovery, window listing and stop |
+
+During the background test, a timer appended characters to the focused foreground editor.
+The test counted deactivations, compared its exact text, sampled the pointer position and
+checked the clipboard sequence number before and after the background actions. The other
+process received edits, a checkbox change, a button activation, a key, a click and a drag.
+A concurrent field change during countdown prevented replacement. Switching to the target
+closed the gate. The fixture saved the window capture locally. It is excluded from the repository.
+
+Earlier runs found a missing native edit notification and focus changes with default Windows
+Forms providers. Native edit and button handling now use targeted messages. The foreground
+suite also exposed a test call without its session owner. The completed runs verify both
+same-owner countdown enforcement and the rejection of anonymous input into an owned session.
+
+The editor simulation does not reproduce physical keyboard use. The loopback tests call
+the real OpenCode binary with a deterministic local provider. They do not measure model
+quality, physical ESC, browser compatibility, game input or behavior in arbitrary applications.
 
 ## Version 1.1.0 on December 16, 2026
 

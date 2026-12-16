@@ -1,4 +1,4 @@
-param([string]$Folder)
+param([string]$Folder, [switch]$Companion, [switch]$BackgroundFixture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace OpenCodeCuTest -Name ClipboardSequence -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();'
@@ -22,6 +22,31 @@ $edit.ScrollBars = 'Both'
 $edit.Location = New-Object System.Drawing.Point(32, 80)
 $edit.Size = New-Object System.Drawing.Size(900, 320)
 $form.Controls.Add($edit)
+if ($BackgroundFixture) {
+    $script:downs = 0
+    $script:ups = 0
+    $script:moves = 0
+    $script:navigation = 0
+    $label.Add_MouseDown({ $script:downs++ })
+    $label.Add_MouseMove({ if ($script:downs -gt $script:ups) { $script:moves++ } })
+    $label.Add_MouseUp({ $script:ups++ })
+    $edit.Add_KeyDown({ if ($_.KeyCode -eq 'Home') { $script:navigation++ } })
+    $single = New-Object System.Windows.Forms.TextBox
+    $single.AccessibleName = 'Test subject'
+    $single.Location = New-Object Drawing.Point(285, 54)
+    $single.Size = New-Object Drawing.Size(210, 26)
+    $form.Controls.Add($single)
+}
+if ($Companion) {
+    $form.BackColor = [Drawing.Color]::FromArgb(45, 70, 105)
+    $label.Text = 'Foreground typing fixture'
+    $edit.BackColor = [Drawing.Color]::FromArgb(218, 234, 255)
+    $form.TopMost = $true
+}
+$script:focusLoss = 0
+$script:typingTicks = 0
+$script:tracking = $false
+$form.Add_Deactivate({ if ($script:tracking) { $script:focusLoss++ } })
 $encoding = New-Object System.Text.UTF8Encoding($false, $false)
 $edit.Add_TextChanged({ [IO.File]::WriteAllText((Join-Path $Folder 'text.txt'), $edit.Text, $encoding) })
 $value = New-Object System.Windows.Forms.TextBox
@@ -105,6 +130,10 @@ $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 100
 $script:presented = $false
 $timer.Add_Tick({
+    if ($Companion -and $script:tracking -and $edit.Focused) {
+        $script:typingTicks++
+        $edit.AppendText('x')
+    }
     if ($null -ne $script:enableControlAt -and [DateTime]::UtcNow -ge $script:enableControlAt) {
         $delayed.Enabled = $true
         $script:enableControlAt = $null
@@ -122,6 +151,25 @@ $timer.Add_Tick({
         try {
             switch ($request.action) {
                 'clipboard' { $response.sequence = [OpenCodeCuTest.ClipboardSequence]::GetClipboardSequenceNumber() }
+                'track' { $script:tracking = $true }
+                'surface' {
+                    $point = $label.PointToScreen([Drawing.Point]::Empty)
+                    $response.x = $point.X - $form.Left + 8
+                    $response.y = $point.Y - $form.Top + 8
+                    $response.counts = @($script:downs, $script:moves, $script:ups, $script:navigation)
+                }
+                'take-focus' { $form.Activate() }
+                'edit-draft' { if ($BackgroundFixture) { $edit.Text = 'changed during countdown' } }
+                'yield-focus' { if ($Companion) { $form.Hide() } }
+                'activity' {
+                    $response.lost = $script:focusLoss
+                    $response.focused = $edit.Focused
+                    $response.ticks = $script:typingTicks
+                    $response.clean = $edit.Text -ceq ('x' * $script:typingTicks)
+                    $response.clipboard = [OpenCodeCuTest.ClipboardSequence]::GetClipboardSequenceNumber()
+                    $response.x = [Windows.Forms.Cursor]::Position.X
+                    $response.y = [Windows.Forms.Cursor]::Position.Y
+                }
                 'cover' {
                     $cover.Bounds = $form.RectangleToScreen($button.Bounds)
                     $cover.Show($form)

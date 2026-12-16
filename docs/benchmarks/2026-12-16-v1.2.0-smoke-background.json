@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "tools": [
+    {
+      "name": "skill",
+      "status": "completed"
+    },
+    {
+      "name": "computer_windows",
+      "status": "completed"
+    },
+    {
+      "name": "computer_indicator",
+      "status": "completed"
+    },
+    {
+      "name": "read",
+      "status": "completed"
+    }
+  ],
+  "instructionsLoaded": true,
+  "guidance": {
+    "background": true,
+    "restrictedCatalog": true,
+    "skillDiscovery": true
+  },
+  "stoppedBeforeFinal": true
+}

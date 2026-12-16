@@ -3,6 +3,8 @@
 This repository distributes a Windows backend, CLI, MCP server and native OpenCode plugin.
 For installing it for a user, follow [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md).
 For operating the desktop, read [opencode/SKILL.md](opencode/SKILL.md).
+For concurrent work, use [background actions](docs/BACKGROUND.md) and
+[background instructions](opencode/BACKGROUND.md). The [agent index](llms.txt) links the entry points.
 
 ## Project map
 
@@ -12,6 +14,7 @@ For operating the desktop, read [opencode/SKILL.md](opencode/SKILL.md).
 | `opencode/plugin.js`, `src/opencode.js` | Native hooks and session cleanup |
 | `opencode/mcp.js`, `src/mcp.js` | Branded entry and shared MCP tool table |
 | `src/commands.js`, `src/cli.js` | Single CLI command table, validation and entry point |
+| `src/background.js`, `backends/csharp/Background*.cs`, `WindowMessages.cs` | Bound inactive windows, UIA actions and window-local input |
 | `src/settings.js` | Countdown default and duration validation |
 | `src/backend.js`, `src/host.js` | Process transport, state files and warm backend |
 | `backends/windows.ps1` | Windows dispatch, indicator and elevated broker |
@@ -33,6 +36,9 @@ For operating the desktop, read [opencode/SKILL.md](opencode/SKILL.md).
   reference. Keep runtime guidance in `opencode/SKILL.md` and run `node src/verify.js`.
 - Input must wait for the visible countdown and valid owner/readiness state. Do not bypass physical
   ESC, share another client's owner, or resume because a cancellation timer expired.
+- Background writes require the bound inactive target. Never fall back to foreground input,
+  clipboard, screen capture or focus. Recheck the target after countdown and verify changes.
+  Run `node test/background-desktop.mjs` for the two-window fixture.
 - The countdown defaults to five seconds. Preserve the user's `OPENCODE_CU_ANNOUNCE_SECONDS` setting
   on reinstall; explicit CLI `--announce` overrides it. Invalid settings must still allow cleanup.
 - Releases must work after the gate closes. Never retry a broker request that was already taken.

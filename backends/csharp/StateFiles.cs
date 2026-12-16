@@ -15,6 +15,8 @@ public static class StateFiles
 
     public static readonly string Owner = InTemp("opencode-cu.owner");
 
+    public static readonly string Mode = InTemp("opencode-cu.mode");
+
     public static readonly string CursorHidden = InTemp("opencode-cu.cursor");
 
     public static readonly string Action = InTemp("opencode-cu.action");
@@ -77,8 +79,13 @@ public static class StateFiles
 
     public static void RequireInput()
     {
+        RequireInput("");
+    }
+
+    public static void RequireInput(string target)
+    {
         string client = Environment.GetEnvironmentVariable("OPENCODE_CU_OWNER");
-        if (!string.IsNullOrEmpty(client) && Read(Owner) != client)
+        if (!System.IO.File.Exists(Owner) || Read(Owner) != (client ?? ""))
             throw new InvalidOperationException("another computer-use client owns the desktop; wait for it to stop");
         string owner = Read(Pid);
         string[] fields = owner.Split(' ');
@@ -101,6 +108,9 @@ public static class StateFiles
             throw new InvalidOperationException("the on-screen indicator is not running or the human stopped control");
         if (Read(Ready) != owner)
             throw new InvalidOperationException("the on-screen countdown is still running; wait for the announcement to finish");
+        string mode = string.IsNullOrEmpty(target) ? "drive" : "background " + target;
+        if (Read(Mode) != mode || Read(Pid) != owner)
+            throw new InvalidOperationException("desktop mode or target changed; stop this session before switching");
     }
 }
 }

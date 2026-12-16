@@ -7,9 +7,8 @@ import {
   indicatorProcessAlive,
   isWindows,
   ps,
-  requireIndicator,
 } from './backend.js';
-import { commandIsGated, findCommand, renderHelp } from './commands.js';
+import { requireCommandAccess, findCommand, renderHelp } from './commands.js';
 import { ToolError } from './tool-error.js';
 
 const HELP_FLAGS = ['help', '--help', '-h'];
@@ -51,7 +50,7 @@ async function main(argv) {
     if (!isWindows) refuseOffWindows();
     if (!existsSync(backendScript)) fail(`backend missing: ${backendScript}`);
   }
-  if (commandIsGated(command, args)) requireIndicator();
+  requireCommandAccess(command, args);
 
   await command.run(args);
 }

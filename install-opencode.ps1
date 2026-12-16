@@ -3,6 +3,7 @@ param(
     [string]$ConfigDir,
     [string]$ConfigPath,
     [string]$Model,
+    [ValidateSet('Both', 'BackgroundOnly')][string]$Mode,
     [ValidateRange(0, 30)][int]$AnnounceSeconds = 5,
     [switch]$Uninstall
 )
@@ -17,6 +18,7 @@ $arguments = @((Join-Path $here 'src\install-opencode.js'))
 if ($ConfigDir) { $arguments += @('--config-dir', $ConfigDir) }
 if ($ConfigPath) { $arguments += @('--config', $ConfigPath) }
 if ($Model) { $arguments += @('--model', $Model) }
+if ($Mode) { $arguments += @('--mode', $Mode) }
 if ($PSBoundParameters.ContainsKey('AnnounceSeconds')) { $arguments += @('--announce-seconds', "$AnnounceSeconds") }
 if ($Uninstall) { $arguments += '--uninstall' }
 & node @arguments

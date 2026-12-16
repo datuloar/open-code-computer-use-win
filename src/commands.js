@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,8 @@ import {
   exec,
   humanStopSeconds,
   indicatorIsUp,
+  indicatorMode,
+  indicatorOwner,
   indicatorProcessAlive,
   indicatorReady,
   input,
@@ -24,6 +26,7 @@ import { ToolError } from './tool-error.js';
 import { describeImage, ensureVision, validateVisionQuestion } from './vision.js';
 import { DEFAULT_ANNOUNCE_SECONDS, parseAnnounceSeconds } from './settings.js';
 import { waitForControl } from './control-wait.js';
+import { backgroundImage, checkReference, checkTarget, parseBackground } from './background.js';
 
 const MIN_SCREENSHOT_BYTES = 1024;
 const MIN_REGION_BYTES = 120;
@@ -186,9 +189,8 @@ export function parseWindowArgs(args, allowRole = false, allowNumbered = false, 
     }
     if (argument === '--ref' && allowRef) {
       const ref = args[++index];
-      if (extra.ref || !/^(?:[1-9]\d?|1[01]\d|120)-(?:[1-9]|1\d|20)-[a-f0-9]{16}$/.test(ref))
-        throw new ToolError('use one complete ref from a numbered tree');
-      extra.ref = ref;
+      if (extra.ref) throw new ToolError('use one complete ref from a numbered tree');
+      extra.ref = checkReference(ref);
       continue;
     }
     if (argument === '--role' && allowRole) {
@@ -419,8 +421,14 @@ async function runRun(args) {
 export function parseOverlayFlags(args, environment = process.env) {
   const flags = new Set();
   let announce;
+  let background;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
+    if (argument === '--background') {
+      if (background) throw new ToolError('specify one background target');
+      background = checkTarget(args[++index]);
+      continue;
+    }
     if (argument === '--announce') {
       announce = parseAnnounceSeconds(integer(args[++index], 'announce seconds'));
       continue;
@@ -431,6 +439,7 @@ export function parseOverlayFlags(args, environment = process.env) {
     flags.add(argument);
   }
   const oneShotFlags = [...flags].filter((flag) => flag in ONE_SHOT_FLAGS);
+  if (background && flags.size) throw new ToolError('background mode needs a visible panel and the system cursor');
   if (oneShotFlags.length > 1) throw new ToolError('overlay takes either --stop or --restore-cursor, not both');
   const startFlags = [...flags].filter((flag) => START_FLAGS.includes(flag));
   if (oneShotFlags.length === 1 && startFlags.length > 0) {
@@ -441,6 +450,7 @@ export function parseOverlayFlags(args, environment = process.env) {
       : parseAnnounceSeconds(environment.OPENCODE_CU_ANNOUNCE_SECONDS, 'OPENCODE_CU_ANNOUNCE_SECONDS')),
     quiet: flags.has('--quiet'),
     hideCursor: flags.has('--hide-cursor'),
+    ...(background ? { background } : {}),
     oneShot: oneShotFlags.length === 1 ? ONE_SHOT_FLAGS[oneShotFlags[0]] : null,
   };
 }
@@ -454,6 +464,7 @@ async function runOverlay(args) {
   if (Number.isFinite(humanStopSeconds()))
     throw new ToolError('Physical ESC stopped input. Only the user can run opencode-cu resume in a terminal.');
   const extra = [
+    ...(options.background ? ['-BackgroundTarget', options.background] : []),
     ...(options.quiet ? ['-Quiet'] : []),
     ...(options.hideCursor ? ['-HideCursor'] : []),
   ];
@@ -470,8 +481,20 @@ async function runOverlay(args) {
     if (Date.now() >= deadline) throw new ToolError('the indicator did not finish the countdown; input remains blocked');
     await sleep(50);
   }
-  requireIndicator();
+  requireIndicator(options.background);
   console.log(`OVERLAY on (frame up, announced for ${options.announce}s)`);
+}
+
+async function runBackground(args, { guard = '', mcp = false } = {}) {
+  const task = parseBackground(args);
+  if (task.writes) requireIndicator(task.target);
+  const result = await ps(['background', ...task.operands, guard], 15000);
+  if (task.action === 'capture' && !mcp) {
+    const image = backgroundImage(result);
+    const file = screenshotPath();
+    writeFileSync(file, Buffer.from(image.data, 'base64'), { flag: 'wx' });
+    console.log(`FRAME ${image.frame} ${image.size} SAVED ${file}`);
+  } else console.log(result);
 }
 
 async function runOverlayState() {
@@ -565,6 +588,13 @@ async function runSelfTest() {
 }
 
 export const COMMANDS = [
+  {
+    name: 'background',
+    args: '<action> [--pid N] [--window <title>] [--target <id>] [--ref <ref>] [--value <text>] [--depth N] [--frame <id> --x N --y N [--to-x N --to-y N]]',
+    summary: 'operate one inactive window by UIA or window-local input, starting with bind',
+    gated: (args) => parseBackground(args).writes,
+    run: runBackground,
+  },
   {
     name: 'see',
     args: '<question> [--region <x> <y> <w> <h>]',
@@ -724,7 +754,7 @@ export const COMMANDS = [
   },
   {
     name: 'overlay',
-    args: '[--announce N] [--quiet] [--hide-cursor]',
+    args: '[--announce N] [--background <target> | --quiet | --hide-cursor]',
     summary: 'on-screen indicator, ESC stops it; --hide-cursor makes the marker replace the pointer',
     run: runOverlay,
   },
@@ -794,4 +824,19 @@ export function findCommand(name) {
 
 export function commandIsGated(command, args) {
   return typeof command.gated === 'function' ? command.gated(args) : Boolean(command.gated);
+}
+
+export function requireCommandAccess(command, args) {
+  const cleanup = command.name === 'overlay' && args.some((arg) => Object.hasOwn(ONE_SHOT_FLAGS, arg));
+  if (!cleanup && command.name !== 'resume' && indicatorIsUp()) {
+    const active = indicatorMode();
+    if (active.startsWith('background ')) {
+      if (indicatorOwner() !== (process.env.OPENCODE_CU_OWNER || ''))
+        throw new ToolError('another computer-use client owns the background session');
+      if (command.name !== 'background' || active !== 'background ' + parseBackground(args).target)
+        throw new ToolError('another mode or target is blocked during background work; stop the indicator first');
+    }
+  }
+  if (commandIsGated(command, args))
+    requireIndicator(command.name === 'background' ? parseBackground(args).target : undefined);
 }

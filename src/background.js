@@ -1,0 +1,79 @@
+import { ToolError } from './tool-error.js';
+
+const reads = new Set(['bind', 'tree', 'inspect', 'capture']);
+const fields = {
+  bind: ['pid', 'window', 'depth'],
+  tree: ['target', 'depth'],
+  capture: ['target'],
+  inspect: ['target', 'ref'],
+  invoke: ['target', 'ref'],
+  set: ['target', 'ref', 'value'],
+  append: ['target', 'ref', 'value'],
+  toggle: ['target', 'ref'],
+  select: ['target', 'ref'],
+  expand: ['target', 'ref'],
+  collapse: ['target', 'ref'],
+  scroll: ['target', 'ref', 'value'],
+  key: ['target', 'ref', 'value'],
+  click: ['target', 'frame', 'x', 'y'],
+  drag: ['target', 'frame', 'x', 'y', 'to_x', 'to_y'],
+};
+const numbers = { pid: [1, 2147483647], depth: [1, 20], x: [0, 32767], y: [0, 32767], to_x: [0, 32767], to_y: [0, 32767] };
+const keys = ['Enter', 'Tab', 'Space', 'Escape', 'PageUp', 'PageDown', 'End', 'Home', 'Left', 'Up', 'Right', 'Down'];
+export const backgroundActions = Object.keys(fields);
+export const backgroundWrites = (action) => !reads.has(action);
+
+export function checkTarget(target) {
+  if (typeof target !== 'string' || !/^-?[1-9]\d{0,18}:[1-9]\d{0,9}:[1-9]\d{0,18}$/.test(target))
+    throw new ToolError('use the complete target from background bind');
+  return target;
+}
+
+export function checkReference(ref) {
+  if (typeof ref !== 'string' || !/^(?:[1-9]\d?|1[01]\d|120)-(?:[1-9]|1\d|20)-[a-f0-9]{16}$/.test(ref))
+    throw new ToolError('use one complete ref from a numbered tree');
+  return ref;
+}
+
+export function parseBackground([action, ...args]) {
+  if (!Object.hasOwn(fields, action)) throw new ToolError('unknown background action');
+  const input = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const name = args[i].slice(2).replaceAll('-', '_');
+    if (!args[i].startsWith('--') || !fields[action].includes(name) || Object.hasOwn(input, name))
+      throw new ToolError('unexpected or duplicate background flag ' + args[i]);
+    const value = args[i + 1];
+    if (typeof value !== 'string' || (name !== 'value' && !value.trim())) throw new ToolError(name + ' needs a value');
+    if (numbers[name]) {
+      const [min, max] = numbers[name];
+      if (!/^\d+$/.test(value) || Number(value) < min || Number(value) > max) throw new ToolError(name + ' is out of range');
+    }
+    input[name] = value;
+  }
+  for (const name of fields[action]) {
+    if (!['window', 'depth'].includes(name) && !Object.hasOwn(input, name))
+      throw new ToolError(action + ' requires ' + name);
+  }
+  if (input.target) checkTarget(input.target);
+  if (input.ref) checkReference(input.ref);
+  if (input.frame && !/^[0-9a-f]{24}$/.test(input.frame)) throw new ToolError('use the frame from capture');
+  if (action === 'key' && !keys.includes(input.value)) throw new ToolError('key supports only ' + keys.join(', '));
+  if (action === 'scroll' && !['up', 'down'].includes(input.value)) throw new ToolError('scroll value must be up or down');
+  if (input.value?.length > 2000 || input.value?.includes('\0')) throw new ToolError('value must fit 2000 characters without NUL');
+  if (action === 'append' && !input.value) throw new ToolError('append requires nonempty text');
+  const operands = [action, input.target, input.ref, input.value, input.pid, input.window, input.depth || '6',
+    input.frame, input.x, input.y, input.to_x || '0', input.to_y || '0'].map((value) => value ?? '');
+  return { action, target: input.target, operands, writes: backgroundWrites(action) };
+}
+
+export function backgroundCli({ action, ...args }) {
+  const argv = [action, ...Object.entries(args).flatMap(([name, value]) => ['--' + name.replaceAll('_', '-'), String(value)])];
+  parseBackground(argv);
+  return ['background', ...argv];
+}
+
+export function backgroundImage(result) {
+  const match = /^FRAME ([a-f0-9]{24}) (\d+x\d+) ([A-Za-z0-9+/]+=*)$/.exec(result);
+  if (!match) throw new ToolError('invalid background image response');
+  return { frame: match[1], size: match[2], data: match[3] };
+}

@@ -2,7 +2,7 @@
 name: opencode-computer-use
 description: >-
   Inspect and operate Windows apps, browser UI and desktop dialogs with computer_*.
-  Use for GUI tasks or visual verification: choose UI Automation before cropped
+  Use for background automation or GUI tasks. Choose UI Automation before cropped
   OCR or vision, perform targeted input, and verify the changed state. A visible
   countdown and physical ESC govern input. Use file/shell tools for code and files.
 license: MIT
@@ -12,6 +12,13 @@ compatibility: OpenCode on an interactive Windows desktop with Node.js 18+ and W
 # Computer use for OpenCode
 
 Load once before input. Keep related desktop actions together.
+
+## Background work
+
+List windows. Use `computer_background` with action bind and pid. Keep target for tree, inspect,
+set or append with value, invoke and toggle. Use full refs. Verify changes. Click and drag need
+a fresh capture frame and window-local points. Stop the indicator on exit. Never use foreground
+tools for background work, even on failure. The following steps cover foreground work.
 
 ## Choose the smallest observation
 

@@ -1,7 +1,7 @@
 # Desktop Behavior and Limits
 
-The plugin sends real Windows input. Input tools start a five second on-screen announcement by default;
-the backend refuses input until the indicator publishes readiness. Quiet mode still shows the
+Foreground tools send real Windows input. Writes start a five-second on-screen announcement by default.
+The backend refuses input until the indicator publishes readiness. Quiet mode still shows the
 announcement first. The real cursor remains visible unless cursor replacement is explicitly selected.
 The user can save a duration from 0 to 30 seconds through `install-opencode.ps1 -AnnounceSeconds N`.
 Zero skips the timed wait; ownership, readiness, the visible control indicator and physical ESC still apply.
@@ -13,6 +13,21 @@ There is no MCP resume tool. Agents must never clear the marker, run resume or o
 The old environment override for input without an indicator has been removed.
 The plugin also requests cleanup when a session ends, errors, waits for permission, compacts,
 or leaves desktop tools. A watchdog stops an abandoned indicator after inactivity.
+
+## Background access
+
+`BackgroundOnly` limits the tools exposed by this MCP server. Other tools, programs and
+standalone CLI sessions retain their own permissions. The [background workflow](BACKGROUND.md)
+addresses one inactive window by handle, process ID and start time. A covered window is allowed.
+The indicator closes when the target process becomes foreground or the window disappears or
+is minimized. The user can still work in another process. A dispatched operation may finish
+after a stop or timeout. Never replay a possibly completed action without inspecting the result.
+
+Background input uses UI Automation and directed window messages. The target application
+can ignore them, react differently to physical modifier keys, open dialogs or request focus.
+Do not treat this as a separate desktop. Password checks protect field reads and edits.
+Window images and application-provided labels may contain private data. A capture requests
+the selected window only. Its pixels and UIA results can reach the configured provider.
 
 ## Targeting and verification
 
