@@ -45,18 +45,39 @@ updates and removal. Give a setup agent [AGENT_SETUP.md](docs/AGENT_SETUP.md).
 
 Ask OpenCode to inspect a specific app, then describe the change you want. The agent lists
 windows, reads the target, performs an action and inspects the result. The first input displays
-a five second countdown by default. Press physical ESC to take back control.
+a five second countdown by default. Press physical ESC to take back control. The stop persists
+until you run `bin\opencode-cu.cmd resume` in your terminal and type `RESUME`.
 Save a different duration with `install-opencode.ps1 -AnnounceSeconds 3`, then restart OpenCode.
 The supported range is 0 to 30 seconds; zero keeps the indicator and skips the timed wait.
 
 - `computer_ui_tree` and `computer_find` return controls as text with physical pixel coordinates.
 - `computer_tap` clicks a uniquely named control and refuses ambiguous or covered targets.
+- `computer_highlight` outlines a control for two seconds while you keep the mouse and keyboard.
+- Pass the observed `pid` to `computer_click`, `computer_type` and `computer_press` to reject a
+  different process. Typing stops if the active window or native focus changes.
 - `computer_read_text` uses Windows OCR. `computer_screenshot` returns an image to vision models.
 - `computer_type` preserves Unicode and whitespace without replacing the clipboard.
 - `computer_find` with `details: true` reads a field value and state, with password redaction and
   explicit truncation. `computer_wait` with text, pid and seconds waits for a named control.
 - `computer_indicator` with `{"action":"stop"}` releases control. Lifecycle hooks also stop
   owned control when the session ends or moves to other kinds of tools.
+
+### Pick between buttons with the same name
+
+Ask OpenCode to list the controls with `computer_ui_tree` and `numbered: true`. Each numbered
+row includes a reference such as `12-6-94bdcb72878d2613`. Use the full reference from your own
+tree and the same window selector. A changed target requires a fresh observation.
+
+| What you want | MCP call with an example pid and reference |
+|---|---|
+| List numbered controls | `computer_ui_tree({"pid":1234,"numbered":true})` |
+| See the target without clicking | `computer_highlight({"pid":1234,"ref":"12-6-94bdcb72878d2613"})` |
+| Click the observed control | `computer_tap({"pid":1234,"ref":"12-6-94bdcb72878d2613"})` |
+| Activate a visible button without moving the mouse | `computer_tap({"pid":1234,"text":"Save","role":"Button","method":"invoke"})` |
+
+Choose one activation method. Native invocation requires UI Automation support and uses the
+same countdown and ESC stop as a click. An app may open a dialog or move focus. Check the
+result even if the request times out. The tool never falls back to a second click.
 
 The primary monitor is supported. UI Automation is not a browser DOM. Secure desktop and UAC
 dialogs are outside this tool's supported input surface. Optional local vision requires a separate

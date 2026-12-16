@@ -1,6 +1,6 @@
 # OpenCode Validation
 
-Version 1.0.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
+Version 1.1.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
 `OPENCODE_CU_*` settings and its own Windows state and backend protocol.
 The OpenCode theme is the default for every entry point.
 
@@ -20,6 +20,27 @@ authorized provider usage and a visible fixture window.
 
 Physical ESC, elevated input, secure desktop and additional monitors are separate checks.
 Source comparisons do not establish task win rates against other products.
+
+## Version 1.1.0 on December 16, 2026
+
+The Windows run used Node.js 24.19.0 and OpenCode 1.18.25. The contract check and 82 unit
+tests passed. The serialized MCP tool list measured 6,494 UTF-8 bytes for 17 tools.
+
+The [desktop report](https://github.com/datuloar/open-code-computer-use-win/blob/v1.1.0/docs/benchmarks/2026-12-16-v1.1.0-opencode.json)
+records 40 passing checks on a 2560 by 1440 primary display. The fixture selected the second
+duplicate, rejected stale references, detected a field change during typing and refused a
+changed click target after countdown. A native button invocation left the cursor in place.
+The fixture sampled the visible guide while retaining keyboard focus. Earlier runs exposed a
+drag validation order issue and a focus change during preview. One run also stopped after the
+pointer moved. The final count covers the completed run only.
+
+The [OpenCode report](https://github.com/datuloar/open-code-computer-use-win/blob/v1.1.0/docs/benchmarks/2026-12-16-v1.1.0-smoke.json)
+records the four loopback actions and confirms that OpenCode received the new tool schemas
+and guidance. After an initial timeout, the test isolated data and state directories and
+disabled automatic updates and model fetching. It uses no paid model.
+
+The ESC persistence test uses an isolated marker. Physical ESC, elevated input, third-party
+application behavior and live model decisions remain outside these results.
 
 ## Paint regression results: October 24, 2026
 

@@ -24,7 +24,29 @@ a neutral panel. ENERGY 1 / RHYTHM 1 / MOTION 2.
 Source: [OpenCode's theme at v1.18.25](https://github.com/anomalyco/opencode/blob/v1.18.25/packages/tui/src/theme/assets/opencode.json).
 There are no new logos, avatars, navigation elements or fictional product statistics.
 
-Delivery verification:
+## Control preview
+
+The temporary guide uses ENERGY 1 / RHYTHM 1 / MOTION 1. Its job is to identify one visible
+control while the user retains the pointer and keyboard. A dark keyline keeps the peach rectangle
+visible on light surfaces. The caption uses the same terminal face and color as the panel. It
+names the control role and, when available, the row number. The gap around the control leaves
+its content visible. The guide has no animation or clickable surface.
+
+## Delivery verification
+
+### Control preview
+
+- Hard gate PASS. The Windows fixture sampled the visible outline and checked focus during
+  preview. The pointer and foreground window matched before and after the guide.
+- Purpose gate PASS. The dark keyline and peach outline separate the preview from the control.
+  The caption identifies the numbered tree row without copying potentially sensitive field text.
+- Liveliness PASS. A single static rectangle frames the observed target. The gap keeps its
+  label legible. The accent and terminal type match the existing indicator.
+- Craftsmanship PASS. The inspected fixture crop showed the complete row number and role.
+  A covered target was refused. The preview has no buttons, takes no keyboard focus and
+  closes on its own. The caption uses the same peach on dark contrast as the panel.
+
+### Control indicator
 
 - Hard gate: PASS. No invented claims or dead controls. The overlay has one keyboard action, physical
   ESC, whose hook remains in the shared backend. Physical key testing is a separate human check.

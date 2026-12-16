@@ -4,6 +4,11 @@ namespace OpenCodeCu
 public static class Theme
 {
     public const int TickMs = 30;
+    public const int GuideMs = 2100;
+    public const int GuideMargin = 5;
+    public const int GuideStroke = 2;
+    public const int GuideFont = 10;
+    public const int GuidePadding = 7;
 
     public static readonly string AppName = "OpenCode";
     public static readonly int PanelAlpha = 255;

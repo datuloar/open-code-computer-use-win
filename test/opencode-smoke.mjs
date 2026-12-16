@@ -8,7 +8,7 @@ import { humanStopSeconds, indicatorIsUp, indicatorOwner, requestIndicatorStop, 
 import { installOpenCode } from '../src/install-opencode.js';
 
 assert.ok(!indicatorIsUp(), 'stop the current computer-use session before this test');
-assert.ok(humanStopSeconds() >= 600, 'physical ESC recently stopped control; this test will not resume it');
+assert.ok(!Number.isFinite(humanStopSeconds()), 'physical ESC stopped control; this test will not resume it');
 const folder = mkdtempSync(join(tmpdir(), 'opencode-cu-opencode-smoke-'));
 const configDir = join(folder, 'config', 'opencode');
 const installed = installOpenCode({ configDir, configPath: join(configDir, 'opencode.json') });
@@ -23,7 +23,7 @@ let step = 0;
 let owner = '';
 let instructionsLoaded = false;
 const guidance = { toolChoice: false, smallObservations: false, inputVerification: false, sessionEfficiency: false,
-  skillDiscovery: false, semanticVerification: false, conditionalReadiness: false };
+  skillDiscovery: false, semanticVerification: false, conditionalReadiness: false, guardedActions: false };
 let stoppedBeforeFinal = false;
 let serverError = null;
 const server = createServer(async (request, response) => {
@@ -42,6 +42,9 @@ const server = createServer(async (request, response) => {
       guidance.inputVerification ||= system.includes('extra/duplicate characters') && system.includes('before retrying');
       guidance.semanticVerification ||= system.includes('details: true') && system.includes('valueStatus') && system.includes('truncated');
       guidance.conditionalReadiness ||= system.includes('conditional readiness') && system.includes('polls without input');
+      const schema = (name) => input.tools.find((tool) => tool.function?.name === 'computer_' + name)?.function.parameters.properties;
+      guidance.guardedActions ||= Boolean(schema('ui_tree')?.numbered && schema('tap')?.ref && schema('tap')?.method
+        && schema('highlight')?.ref && schema('type')?.pid && system.includes('computer_highlight'));
       guidance.sessionEfficiency ||= system.includes('do not stop/restart after every click');
       guidance.skillDiscovery ||= input.tools.some((tool) => tool.function?.name === 'skill')
         && system.includes('Inspect and operate Windows apps, browser UI');
@@ -98,18 +101,22 @@ const child = spawn(binary, ['run', '--format', 'json', '--model', 'cu-fixture/l
   windowsHide: true,
   stdio: ['ignore', 'pipe', 'pipe'],
   env: { ...process.env, XDG_CONFIG_HOME: join(folder, 'config'), OPENCODE_CONFIG: installed.config,
+    XDG_DATA_HOME: join(folder, 'data'), XDG_STATE_HOME: join(folder, 'state'),
+    OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_MODELS_FETCH: '1',
     OPENCODE_CONFIG_DIR: configDir, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
 });
 let stdout = '';
 let stderr = '';
 child.stdout.on('data', (chunk) => { stdout += chunk; writeFileSync(join(folder, 'events.jsonl'), stdout); });
 child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-6000); writeFileSync(join(folder, 'stderr.txt'), stderr); });
-const timer = setTimeout(() => child.kill(), 90000);
+let timedOut = false;
+const timer = setTimeout(() => { timedOut = true; child.kill(); }, 90000);
 try {
   const code = await new Promise((resolve, reject) => { child.once('exit', resolve); child.once('error', reject); });
   writeFileSync(join(folder, 'events.jsonl'), stdout);
   writeFileSync(join(folder, 'stderr.txt'), stderr);
   if (serverError) throw serverError;
+  assert.ok(!timedOut, `OpenCode loopback timed out after ${step} requests`);
   assert.equal(code, 0, stderr);
   const events = stdout.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
   const errors = events.filter((event) => event.type === 'error');

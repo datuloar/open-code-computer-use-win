@@ -37,6 +37,8 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:GITHUB_REF_NAME ($archive[0].FullName) dist/release/SHA256SUMS.txt
           } else {
-            gh release create $env:GITHUB_REF_NAME ($archive[0].FullName) dist/release/SHA256SUMS.txt --verify-tag --generate-notes --title $env:GITHUB_REF_NAME
+            $notes = Join-Path 'packaging/releases' ($env:GITHUB_REF_NAME + '.md')
+            $options = if (Test-Path -LiteralPath $notes -PathType Leaf) { @('--notes-file', $notes) } else { @('--generate-notes') }
+            gh release create $env:GITHUB_REF_NAME ($archive[0].FullName) dist/release/SHA256SUMS.txt --verify-tag --title $env:GITHUB_REF_NAME @options
           }
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release upload failed.' }

@@ -142,7 +142,8 @@ Once uninstalled, the repository folder can be removed. Optional vision files ar
 | Tools or skill do not appear | Restart OpenCode, check the selected configuration path, and inspect project configuration that may override global settings |
 | The model returns 401 | Fix the provider in OpenCode or choose another configured model. The plugin does not supply provider credentials |
 | Screenshot is unreadable to the model | Use UIA/OCR or a model with image input. A screenshot path does not provide sight to a text-only model |
-| Input refuses after ESC | Respect the human stop. Do not delete state or bypass the gate; ask the user before any later resumption |
+| Input refuses after ESC | Wait for the indicator to close. When you want to resume, run `bin\opencode-cu.cmd resume` yourself and type `RESUME` |
+| A ref is stale or a target changed | Inspect the window again. Use the complete ref from the new numbered tree. Check for partial input before retrying |
 | Target is covered or ambiguous | Focus the intended window, read again, and choose an observed unique target |
 | Cursor was hidden by an interrupted indicator | Press ESC, or use `bin\opencode-cu.cmd overlay --restore-cursor` for this tool's stranded cursor state |
 

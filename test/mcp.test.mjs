@@ -70,6 +70,13 @@ test('bad arguments fail as a tool error before anything touches the machine', a
     ['wait', { seconds: 1, text: 'Ready', pid: 1, window: 'Test' }, /not both/],
     ['tap', { text: 'Oval', role: '' }, /role must not be empty/],
     ['tap', { text: 'Oval', role: 'Button.*' }, /role must be/],
+    ['tap', {}, /exactly one/],
+    ['tap', { ref: '1' }, /complete ref/],
+    ['tap', { ref: '1-6-0123456789abcdef', role: 'Button' }, /without text or role/],
+    ['tap', { ref: '1-6-0123456789abcdef', text: 'Save' }, /exactly one/],
+    ['tap', { text: 'Save', method: 'force' }, /method must be/],
+    ['highlight', { text: 'Send', method: 'invoke' }, /unknown argument/],
+    ['ui_tree', { numbered: 'true' }, /boolean/],
     ['find', { text: 'Oval', role: null }, /role must be/],
     ['wait', { seconds: 1, role: 'Button' }, /requires text/],
   ];
@@ -95,6 +102,16 @@ test('role-qualified MCP actions preserve the observed target in CLI arguments',
     ['inspect', 'Oval', '--pid', '123', '--role', 'Button']);
   assert.deepEqual(tap.cli({ text: 'Oval', pid: 123, role: 'Button' }),
     ['tap', 'Oval', '--pid', '123', '--role', 'Button']);
+});
+
+test('numbered trees, guides and native invocations use the intended paths', () => {
+  const tools = Object.fromEntries(TOOLS.map((tool) => [tool.name, tool]));
+  const ref = '2-8-0123456789abcdef';
+  assert.deepEqual(tools.ui_tree.cli({ pid: 3, numbered: true, depth: 8 }), ['tree', '--pid', '3', '--depth', '8', '--numbered']);
+  assert.deepEqual(tools.highlight.cli({ pid: 3, ref }), ['highlight', '--ref', ref, '--pid', '3']);
+  assert.deepEqual(tools.tap.cli({ pid: 3, ref, method: 'invoke' }), ['invoke', '--ref', ref, '--pid', '3']);
+  assert.equal(tools.tap.gated, true);
+  assert.ok(!tools.highlight.gated && !tools.resume);
 });
 
 test('wait runs locally and reports how long it waited', async () => {

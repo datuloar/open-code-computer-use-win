@@ -12,6 +12,9 @@ param(
     [string]$TargetPid = '',
     [string]$TargetTitle = '',
     [string]$ControlRole = '',
+    [string]$Reference = '',
+    [string]$ExpectedTarget = '',
+    [switch]$Numbered,
     [string]$Language = '',
     [switch]$Quiet,
     [switch]$Horizontal,
@@ -37,6 +40,9 @@ function Set-Invocation {
     $script:TargetPid = ''
     $script:TargetTitle = ''
     $script:ControlRole = ''
+    $script:Reference = ''
+    $script:ExpectedTarget = ''
+    $script:Numbered = $false
     $script:Language = ''
     $script:Quiet = $false
     $script:Horizontal = $false
@@ -44,7 +50,9 @@ function Set-Invocation {
     $script:All = $false
     $script:Json = $false
     $flags = switch ($script:Command) {
-        { $_ -in @('tree', 'find', 'tap', 'inspect') } { @('-Depth', '-TargetPid', '-TargetTitle', '-ControlRole', '-MaxChars', '-All', '-Json') }
+        { $_ -in @('tree', 'find', 'tap', 'inspect', 'invoke', 'highlight', 'control-target') } {
+            @('-Depth', '-TargetPid', '-TargetTitle', '-ControlRole', '-MaxChars', '-All', '-Json', '-Reference', '-ExpectedTarget', '-Numbered')
+        }
         { $_ -in @('overlay', 'overlay-start') } { @('-Announce', '-Quiet', '-HideCursor') }
         'read' { @('-Language', '-Json') }
         'wheel' { @('--horizontal') }
@@ -52,7 +60,7 @@ function Set-Invocation {
     }
     for ($index = 1; $index -lt $Arguments.Count; $index++) {
         $argument = [string]$Arguments[$index]
-        if ($argument -notin $flags -or ($index -eq 1 -and $script:Command -in @('find', 'tap', 'inspect'))) {
+        if ($argument -notin $flags -or ($index -eq 1 -and $script:Command -in @('find', 'tap', 'inspect', 'invoke', 'highlight', 'control-target'))) {
             [void]$script:operands.Add($argument)
             continue
         }
@@ -64,6 +72,9 @@ function Set-Invocation {
             '-TargetPid' { $index++; if ($null -ne $next) { $script:TargetPid = $next } }
             '-TargetTitle' { $index++; if ($null -ne $next) { $script:TargetTitle = $next } }
             '-ControlRole' { $index++; if ($null -ne $next) { $script:ControlRole = $next } }
+            '-Reference' { $index++; $script:Reference = $next }
+            '-ExpectedTarget' { $index++; $script:ExpectedTarget = $next }
+            '-Numbered' { $script:Numbered = $true }
             '-Language' { $index++; if ($null -ne $next) { $script:Language = $next } }
             '-Quiet' { $script:Quiet = $true }
             '-HideCursor' { $script:HideCursor = $true }
@@ -93,6 +104,8 @@ $sources = @(
     'Interop',
     'Theme',
     'StateFiles',
+    'GuiThreadInfo',
+    'InputGuard',
     'InputInjector',
     'LayeredWindow',
     'PanelState',
@@ -104,6 +117,8 @@ $sources = @(
     'Indicator',
     'SystemCursors',
     'UiTree',
+    'Guide',
+    'ControlAction',
     'ControlState'
 )
 $source = ($sources | ForEach-Object { Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot "csharp\$_.cs") }) -join "`n"
@@ -362,7 +377,8 @@ function Get-ActionLabel {
         'tree' { return 'read the window tree' }
         'find' { return "find $x" }
         'inspect' { return "inspect $x" }
-        'tap' { return "click $x" }
+        'tap' { if ($Reference) { return "click #$($Reference.Split('-')[0])" }; return "click $x" }
+        'invoke' { if ($Reference) { return "invoke #$($Reference.Split('-')[0])" }; return "invoke $x" }
         'focus' { return "focus pid $x" }
         'focus-title' { return "focus $x" }
         'wait-window' { return "wait for $x" }
@@ -417,21 +433,17 @@ function Invoke-Dispatch {
             }
         }
         'tree' {
-            Write-Output ([OpenCodeCu.UiTree]::Dump((Resolve-UiWindow), $Depth, [bool]$All, [bool]$Json))
+            Write-Output ([OpenCodeCu.UiTree]::Dump((Resolve-UiWindow), $Depth, [bool]$All, [bool]$Json, [bool]$Numbered))
         }
         'find' {
             $needle = Arg 0
             if ([string]::IsNullOrWhiteSpace($needle)) { throw 'find needs the text to look for' }
             Write-Output ([OpenCodeCu.UiTree]::Search((Resolve-UiWindow), $needle, [bool]$Json, $ControlRole))
         }
-        'tap' {
-            $needle = Arg 0
-            if ([string]::IsNullOrWhiteSpace($needle)) { throw 'tap needs the name of the control to click' }
+        { $_ -in @('tap', 'invoke', 'highlight', 'control-target') } {
             $window = Resolve-UiWindow
-            $node = [OpenCodeCu.UiTree]::Only($window, $needle, $ControlRole)
-            [OpenCodeCu.UiTree]::EnsureVisibleAt($window, $node)
-            [OpenCodeCu.InputInjector]::Click($node.CenterX, $node.CenterY, 'left')
-            Write-Output ("TAPPED " + $node.Role + " '" + $node.Label() + "' at " + $node.CenterX + "," + $node.CenterY)
+            $node = [OpenCodeCu.UiTree]::Resolve($window, (Arg 0), $ControlRole, $Reference)
+            Write-Output ([OpenCodeCu.ControlAction]::Perform($Command, $window, $node, $ExpectedTarget, $Reference))
         }
         'inspect' {
             $needle = Arg 0
@@ -441,14 +453,15 @@ function Invoke-Dispatch {
         'move' { [OpenCodeCu.InputInjector]::Move((Test-Integer (Arg 0) 'x'), (Test-Integer (Arg 1) 'y')) }
         'click' {
             $mode = if (Arg 2) { Arg 2 } else { 'left' }
-            [OpenCodeCu.InputInjector]::Click((Test-Integer (Arg 0) 'x'), (Test-Integer (Arg 1) 'y'), $mode)
+            [OpenCodeCu.InputInjector]::Click((Test-Integer (Arg 0) 'x'), (Test-Integer (Arg 1) 'y'), $mode, (Arg 3), $null)
         }
         'drag' {
             [OpenCodeCu.InputInjector]::Drag(
                 (Test-Integer (Arg 0) 'x'),
                 (Test-Integer (Arg 1) 'y'),
                 (Test-Integer (Arg 2) 'to x'),
-                (Test-Integer (Arg 3) 'to y'))
+                (Test-Integer (Arg 3) 'to y'),
+                (Arg 4))
         }
         'wheel' {
             $delta = Test-Integer (Arg 0) 'delta'
@@ -465,10 +478,19 @@ function Invoke-Dispatch {
                 [OpenCodeCu.InputInjector]::Wheel($delta)
             }
         }
-        'type' { [OpenCodeCu.InputInjector]::Type((Arg 0)) }
-        'key' { [OpenCodeCu.InputInjector]::Key((Arg 0), (Arg 1)) }
+        'keyboard-target' { Write-Output ([OpenCodeCu.InputGuard]::Keyboard((Arg 0))) }
+        'point-target' { Write-Output ([OpenCodeCu.InputGuard]::Preview((Test-Integer (Arg 0) 'x'), (Test-Integer (Arg 1) 'y'), (Arg 2))) }
+        'drag-target' {
+            Write-Output ([OpenCodeCu.InputGuard]::DragPreview(
+                (Test-Integer (Arg 0) 'x'), (Test-Integer (Arg 1) 'y'),
+                (Test-Integer (Arg 2) 'to x'), (Test-Integer (Arg 3) 'to y')))
+        }
+        'type' { [OpenCodeCu.InputInjector]::Type((Arg 0), (Arg 1)) }
+        'key' { [OpenCodeCu.InputInjector]::Key((Arg 0), (Arg 1), (Arg 2)) }
         'keys' {
             $combo = Arg 0
+            $expected = Arg 1
+            if (-not $expected) { $expected = [OpenCodeCu.InputGuard]::Keyboard('') }
             $parts = $combo -split '\+'
             $modifiers = @('ctrl', 'shift', 'alt', 'win')
             $held = @()
@@ -476,11 +498,11 @@ function Invoke-Dispatch {
             for ($index = 0; $index -lt $parts.Count - 1; $index++) {
                 $name = $parts[$index].Trim()
                 if ($modifiers -notcontains $name.ToLowerInvariant()) { throw "unknown modifier: $name" }
-                [OpenCodeCu.InputInjector]::Press($name)
+                [OpenCodeCu.InputInjector]::Press($name, $expected)
                 $held += $name
             }
             $tapKey = $parts[-1].Trim()
-            [OpenCodeCu.InputInjector]::Press($tapKey)
+            [OpenCodeCu.InputInjector]::Press($tapKey, $expected)
             [OpenCodeCu.InputInjector]::Release($tapKey)
             } finally {
                 for ($index = $held.Count - 1; $index -ge 0; $index--) { [OpenCodeCu.InputInjector]::Release($held[$index]) }

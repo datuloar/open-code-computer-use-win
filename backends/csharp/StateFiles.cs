@@ -77,7 +77,6 @@ public static class StateFiles
 
     public static void RequireInput()
     {
-        if (Environment.GetEnvironmentVariable("OPENCODE_CU_ALLOW_NO_INDICATOR") == "1") return;
         string client = Environment.GetEnvironmentVariable("OPENCODE_CU_OWNER");
         if (!string.IsNullOrEmpty(client) && Read(Owner) != client)
             throw new InvalidOperationException("another computer-use client owns the desktop; wait for it to stop");
@@ -98,7 +97,7 @@ public static class StateFiles
             }
             catch { }
         }
-        if (!alive || AgeSeconds(Heartbeat) >= 5 || StopRequested() || AgeSeconds(HumanStop) < 600)
+        if (!alive || AgeSeconds(Heartbeat) >= 5 || StopRequested() || System.IO.File.Exists(HumanStop))
             throw new InvalidOperationException("the on-screen indicator is not running or the human stopped control");
         if (Read(Ready) != owner)
             throw new InvalidOperationException("the on-screen countdown is still running; wait for the announcement to finish");

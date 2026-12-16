@@ -5,7 +5,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
   cursorMayBeHidden,
-  forgetHumanStop,
   humanStopSeconds,
   indicatorIsUp,
   indicatorOwner,
@@ -18,13 +17,12 @@ import {
   sleep,
   useHost,
 } from './backend.js';
-import { commandIsGated, controlRole, findCommand } from './commands.js';
+import { commandIsGated, controlArgs, controlRole, findCommand } from './commands.js';
 import { BackendHost } from './host.js';
 import { ToolError } from './tool-error.js';
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-const HUMAN_STOP_HOLD_SECONDS = 600;
 const MAX_WAIT_SECONDS = 30;
 const OWNER = process.env.OPENCODE_CU_OWNER || `mcp:${randomUUID()}`;
 const requests = new Map();
@@ -43,7 +41,7 @@ async function stopOwnedIndicator() {
 }
 
 const INSTRUCTIONS =
-  'Windows desktop control. Read before acting: ui_tree/find list controls with a point to click, ' +
+  'Windows desktop control. Use physical screen pixels. Read first. ui_tree/find list controls, ' +
   'read_text is OCR; see gives local visual answers as text even to non-vision models. Act with tap ' +
   '(by name) or click (by point), then read again to verify. Input tools start the on-screen ' +
   'indicator by themselves. Call indicator with action="stop" after each desktop interaction, ' +
@@ -51,23 +49,25 @@ const INSTRUCTIONS =
   'If the human pressed ESC, stop and ask them before continuing.';
 
 const region = {
-  x: { type: 'integer', description: 'left edge of a screen region' },
-  y: { type: 'integer', description: 'top edge of a screen region' },
+  x: { type: 'integer' },
+  y: { type: 'integer' },
   width: { type: 'integer', minimum: 1 },
   height: { type: 'integer', minimum: 1 },
 };
 
 const target = {
-  window: { type: 'string', description: 'title substring; default foreground' },
-  pid: { type: 'integer', description: 'window process id' },
+  window: { type: 'string', description: 'Title substring' },
+  pid: { type: 'integer' },
 };
 
+const pin = { pid: { type: 'integer', description: 'Require this process' } };
 const point = {
-  x: { type: 'integer', description: 'screen x in physical pixels' },
-  y: { type: 'integer', description: 'screen y in physical pixels' },
+  x: { type: 'integer' },
+  y: { type: 'integer' },
 };
 
-const role = { role: { type: 'string', description: 'Observed UIA role, e.g. Button' } };
+const role = { role: { type: 'string', description: 'UIA role' } };
+const control = { text: { type: 'string' }, ref: { type: 'string' }, ...target, ...role };
 const roleArgs = (args) => args.role === undefined ? [] : ['--role', controlRole(args.role)];
 
 function schema(properties, required = []) {
@@ -98,6 +98,14 @@ function targetArgs(args) {
   return [];
 }
 
+function controlCli(action, args) {
+  if ((args.text === undefined) === (args.ref === undefined)) throw new ToolError('pass exactly one of text or ref');
+  const selector = args.ref === undefined ? [args.text] : ['--ref', args.ref];
+  const flags = [...selector, ...targetArgs(args), ...roleArgs(args)];
+  controlArgs(flags);
+  return [action, ...flags];
+}
+
 export const TOOLS = [
   {
     name: 'see',
@@ -107,14 +115,14 @@ export const TOOLS = [
   },
   {
     name: 'ui_tree',
-    description:
-      'List the controls of a window (UI Automation): role, name and a clickable point each. ' +
-      'Works for native apps and Chrome/Edge pages. Cheapest way to see a window.',
+    description: 'List UIA controls and physical coordinates. Set numbered for refs to distinguish duplicates.',
     inputSchema: schema({
       ...target,
+      numbered: { type: 'boolean' },
       depth: { type: 'integer', minimum: 1, maximum: 20, description: 'tree depth, default 6; web pages need 10-14' },
     }),
-    cli: (args) => ['tree', ...targetArgs(args), ...(args.depth ? ['--depth', round(args.depth, 'depth')] : [])],
+    cli: (args) => ['tree', ...targetArgs(args), ...(args.depth ? ['--depth', round(args.depth, 'depth')] : []),
+      ...(args.numbered ? ['--numbered'] : [])],
   },
   {
     name: 'find',
@@ -129,12 +137,16 @@ export const TOOLS = [
   },
   {
     name: 'tap',
-    description:
-      'Click the one control whose name matches the text. Refuses and lists candidates when the name ' +
-      'is ambiguous, and refuses when another window covers the control.',
-    inputSchema: schema({ text: { type: 'string' }, ...target, ...role }, ['text']),
+    description: 'Click by unique text or full tree ref. invoke activates a visible UIA button without moving the mouse. Verify before retry.',
+    inputSchema: schema({ ...control, method: { type: 'string', enum: ['click', 'invoke'] } }),
     gated: true,
-    cli: (args) => ['tap', String(args.text), ...targetArgs(args), ...roleArgs(args)],
+    cli: (args) => controlCli(args.method === 'invoke' ? 'invoke' : 'tap', args),
+  },
+  {
+    name: 'highlight',
+    description: 'Show a visible control by text or full ref for two seconds without input.',
+    inputSchema: schema(control),
+    cli: (args) => controlCli('highlight', args),
   },
   {
     name: 'read_text',
@@ -157,7 +169,7 @@ export const TOOLS = [
     name: 'click',
     description: 'Click an observed physical screen point. Prefer tap for a uniquely named control; refresh points after layout changes.',
     inputSchema: schema(
-      { ...point, button: { type: 'string', enum: ['left', 'right', 'middle', 'double', 'triple'] } },
+      { ...point, ...pin, button: { type: 'string', enum: ['left', 'right', 'middle', 'double', 'triple'] } },
       ['x', 'y'],
     ),
     gated: true,
@@ -200,14 +212,14 @@ export const TOOLS = [
   {
     name: 'type',
     description: 'Type up to 2000 characters into the focused control; newline is Enter and tab is Tab. Inspect partial text before retrying a failed call.',
-    inputSchema: schema({ text: { type: 'string', maxLength: 2000 } }, ['text']),
+    inputSchema: schema({ ...pin, text: { type: 'string', maxLength: 2000 } }, ['text']),
     gated: true,
     cli: (args) => ['type', String(args.text)],
   },
   {
     name: 'press',
     description: 'Press a key (Enter, Esc, Tab, PageDown, F5, ...) or a combination (ctrl+l, ctrl+shift+t).',
-    inputSchema: schema({ keys: { type: 'string' } }, ['keys']),
+    inputSchema: schema({ ...pin, keys: { type: 'string' } }, ['keys']),
     gated: true,
     cli: (args) => {
       const keys = String(args.keys).trim();
@@ -281,14 +293,14 @@ function captureConsole() {
   }
 }
 
-async function runCli(argv, signal) {
+async function runCli(argv, signal, guard) {
   const [name, ...args] = argv;
   const command = findCommand(name);
   const previous = sink;
   sink = [];
   try {
     if (commandIsGated(command, args)) requireIndicator();
-    await command.run(args, { signal });
+    await command.run(args, { signal, guard });
     return sink.join('\n').trim();
   } finally {
     sink = previous;
@@ -297,10 +309,10 @@ async function runCli(argv, signal) {
 
 function refuseAfterHumanStop() {
   const seconds = humanStopSeconds();
-  if (seconds < HUMAN_STOP_HOLD_SECONDS) {
+  if (Number.isFinite(seconds)) {
     throw new ToolError(
       `The human pressed ESC ${Math.round(seconds)}s ago to take the computer back. Do not continue ` +
-        'with mouse or keyboard input; tell the user where you stopped and ask before trying again.',
+        'with input. Only the user can run opencode-cu resume interactively to clear this stop.',
     );
   }
 }
@@ -308,7 +320,7 @@ function refuseAfterHumanStop() {
 async function startIndicator(hideCursor) {
   if (indicatorIsUp() && indicatorOwner() !== OWNER)
     throw new ToolError('another computer-use client owns the desktop; wait for it to stop');
-  forgetHumanStop();
+  refuseAfterHumanStop();
   return runCli(['overlay', ...(hideCursor ? ['--hide-cursor'] : [])]);
 }
 
@@ -338,9 +350,19 @@ async function callTool(name, args, signal) {
   signal?.throwIfAborted();
   if (tool.local) return { content: [{ type: 'text', text: await tool.local(input, signal) }] };
   const argv = tool.cli(input);
+  let guard;
+  if (tool.gated) {
+    refuseAfterHumanStop();
+    const pid = input.pid === undefined ? '' : String(input.pid);
+    if (name === 'type' || name === 'press') guard = await ps(['keyboard-target', pid]);
+    if (name === 'tap' && !indicatorReady()) guard = await ps(['control-target', ...controlArgs(argv.slice(1))]);
+    if (name === 'click') guard = await ps(['point-target', argv[1], argv[2], pid]);
+    if (name === 'drag') guard = await ps(['drag-target', ...argv.slice(1)]);
+    signal?.throwIfAborted();
+  }
   const preface = tool.gated ? await ensureIndicator() : '';
   signal?.throwIfAborted();
-  const text = `${preface}${await runCli(argv)}`.trim();
+  const text = `${preface}${await runCli(argv, signal, guard)}`.trim();
   signal?.throwIfAborted();
   const content = [{ type: 'text', text }];
   if (tool.image) {
@@ -366,6 +388,7 @@ function validateArguments(schema, args) {
       if (['x', 'y', 'to_x', 'to_y', 'width', 'height'].includes(name) && Math.abs(value) > 32767)
         throw new ToolError(`${name} must be between -32767 and 32767`);
       if (name === 'pid' && value <= 0) throw new ToolError('pid must be positive');
+      if (name === 'pid' && value > 2147483647) throw new ToolError('pid must be at most 2147483647');
       if (name === 'notches' && Math.abs(value) > 17895697) throw new ToolError('notches is too large');
     } else if (typeof value !== spec.type) {
       throw new ToolError(`${name} must be a ${spec.type}`);

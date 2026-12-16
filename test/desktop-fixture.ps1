@@ -97,6 +97,8 @@ for ($index = 0; $index -lt 22; $index++) {
     $candidate.Text = 'Candidate ' + $index
     $candidate.Location = New-Object System.Drawing.Point((250 + ($index % 5) * 132), (430 + [Math]::Floor($index / 5) * 26))
     $candidate.Size = New-Object System.Drawing.Size(128, 24)
+    $candidate.Tag = $index
+    $candidate.Add_Click({ [IO.File]::AppendAllText((Join-Path $Folder 'candidate.txt'), "$($this.Tag),") })
     $form.Controls.Add($candidate)
 }
 $timer = New-Object System.Windows.Forms.Timer
@@ -126,11 +128,36 @@ $timer.Add_Tick({
                     $cover.BringToFront()
                 }
                 'uncover' { $cover.Hide(); $form.Activate() }
+                'move-button' { $button.Left += 8 }
+                'restore-button' { $button.Left = 32 }
+                'rename-button' { $button.Text = 'Another command'; $button.BackColor = [Drawing.Color]::Blue }
+                'restore-label' { $button.Text = 'Test action'; $button.BackColor = $form.BackColor }
+                'switch-field' { $value.Focus() | Out-Null }
+                'focus-editor' { $edit.Focus() | Out-Null }
+                'sample-guide' {
+                    if (-not $form.ContainsFocus) { throw 'fixture lost focus during guide verification' }
+                    $area = $form.RectangleToScreen($button.Bounds)
+                    $image = New-Object Drawing.Bitmap ($area.Width + 40), ($area.Height + 78)
+                    try {
+                        $graphics = [Drawing.Graphics]::FromImage($image)
+                        try { $graphics.CopyFromScreen($area.X - 20, $area.Y - 62, 0, 0, $image.Size) }
+                        finally { $graphics.Dispose() }
+                        $response.visible = $false
+                        for ($x = 0; $x -lt 20; $x++) {
+                            $pixel = $image.GetPixel($x, 72)
+                            if ($pixel.R -eq 250 -and $pixel.G -eq 178 -and $pixel.B -eq 131) { $response.visible = $true }
+                        }
+                        if ($response.visible) { $image.Save((Join-Path $Folder 'guide.png'), [Drawing.Imaging.ImageFormat]::Png) }
+                    } finally { $image.Dispose() }
+                }
+                'clear-editor' { $edit.Clear() }
+                'reset-click' { [IO.File]::Delete((Join-Path $Folder 'clicked.txt')) }
                 'maximize' { $form.WindowState = 'Maximized' }
                 'minimize' { $form.WindowState = 'Minimized' }
                 'restore' { $form.WindowState = 'Normal' }
                 'window-state' {
                     $response.state = $form.WindowState.ToString()
+                    $response.focused = $form.ContainsFocus
                     $response.bounds = @{ x = $form.Left; y = $form.Top; width = $form.Width; height = $form.Height }
                 }
                 'delay-control' {

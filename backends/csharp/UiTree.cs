@@ -65,11 +65,21 @@ public static class UiTree
         return name.Length > 0 ? name : "(untitled window)";
     }
 
-    public static string Dump(AutomationElement window, int maxDepth, bool all, bool json)
+    public static string Dump(AutomationElement window, int maxDepth, bool all, bool json, bool numbered)
     {
         List<Node> nodes = Collect(window, maxDepth, all, TreeCap + 1);
         bool truncated = nodes.Count > TreeCap;
         if (truncated) nodes.RemoveAt(nodes.Count - 1);
+        if (numbered)
+        {
+            if (all) throw new ArgumentException("numbered trees require named controls");
+            string key = WindowKey(window);
+            for (int index = 0; index < nodes.Count; index++)
+            {
+                try { nodes[index].Reference = Reference(key, nodes[index], index + 1, maxDepth); }
+                catch (ElementNotAvailableException) { }
+            }
+        }
         if (json) return Json(nodes);
         StringBuilder text = new StringBuilder();
         text.AppendLine("TREE " + Describe(window) + " (" + nodes.Count + " elements, depth " + maxDepth + ")");
@@ -79,6 +89,60 @@ public static class UiTree
             text.AppendLine("... cut at " + TreeCap + " elements: narrow it with opencode-cu find <text> or a smaller --depth");
         }
         return text.ToString().TrimEnd();
+    }
+
+    private static string WindowKey(AutomationElement window)
+    {
+        IntPtr handle = Handle(Usable(window));
+        if (handle == IntPtr.Zero) throw new InvalidOperationException("cannot identify this window");
+        using (Process process = Process.GetProcessById(window.Current.ProcessId))
+            return handle.ToInt64() + ":" + process.Id + ":" + process.StartTime.ToUniversalTime().Ticks;
+    }
+
+    private static string Reference(string key, Node node, int number, int depth)
+    {
+        string prefix = number + "-" + depth + "-";
+        int[] runtime = node.Element.GetRuntimeId();
+        if (runtime == null || runtime.Length == 0) throw new ElementNotAvailableException();
+        string data = key + "/" + prefix + string.Join(".", runtime) + "/" + node.Json();
+        using (SHA256 hash = SHA256.Create())
+            return prefix + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(data)), 0, 8).Replace("-", "").ToLowerInvariant();
+    }
+
+    public static Node Resolve(AutomationElement window, string needle, string role, string reference)
+    {
+        if (string.IsNullOrEmpty(reference))
+        {
+            if (string.IsNullOrWhiteSpace(needle)) throw new ArgumentException("a control name or reference is required");
+            return Only(window, needle, role);
+        }
+        string[] fields = reference.Split('-');
+        int number, depth;
+        if (!string.IsNullOrEmpty(needle) || !string.IsNullOrEmpty(role) || fields.Length != 3 ||
+            !int.TryParse(fields[0], out number) || number < 1 || number > TreeCap ||
+            !int.TryParse(fields[1], out depth) || depth < 1 || depth > 20)
+            throw new ArgumentException("use one complete reference from a numbered tree");
+        List<Node> nodes = Collect(window, depth, false, number);
+        if (nodes.Count < number || Reference(WindowKey(window), nodes[number - 1], number, depth) != reference)
+            throw new InvalidOperationException("stale control reference; read a new numbered tree");
+        Node selected = nodes[number - 1];
+        if (!selected.Enabled) throw new InvalidOperationException("the referenced control is disabled");
+        return selected;
+    }
+
+    public static string Identity(AutomationElement window, Node node)
+    {
+        return Reference(WindowKey(window), node, 0, 0);
+    }
+
+    public static void Recheck(AutomationElement window, Node node)
+    {
+        Usable(window);
+        AutomationElement current = node.Element.GetUpdatedCache(Properties());
+        Node live = Read(current, node.Depth);
+        if (live == null || !live.Enabled || live.Json() != node.Json() || !Automation.Compare(current, node.Element))
+            throw new InvalidOperationException("control changed; refresh the tree before acting");
+        EnsureVisibleAt(window, node);
     }
 
     public static string Search(AutomationElement window, string needle, bool json, string role = "")
@@ -211,6 +275,15 @@ public static class UiTree
     {
         Warmup(window);
         List<Node> nodes = new List<Node>();
+        using (Properties().Activate())
+        {
+            Walk(window, 0, maxDepth, all, cap, nodes);
+        }
+        return nodes;
+    }
+
+    private static CacheRequest Properties()
+    {
         CacheRequest request = new CacheRequest();
         request.Add(AutomationElement.NameProperty);
         request.Add(AutomationElement.AutomationIdProperty);
@@ -218,11 +291,7 @@ public static class UiTree
         request.Add(AutomationElement.BoundingRectangleProperty);
         request.Add(AutomationElement.IsEnabledProperty);
         request.Add(AutomationElement.IsOffscreenProperty);
-        using (request.Activate())
-        {
-            Walk(window, 0, maxDepth, all, cap, nodes);
-        }
-        return nodes;
+        return request;
     }
 
     private static void Walk(AutomationElement element, int depth, int maxDepth, bool all, int cap, List<Node> nodes)
@@ -397,6 +466,7 @@ public static class UiTree
         public AutomationElement Element;
         public int Depth;
         public string Role;
+        public string Reference;
         public string Name;
         public string Id;
         public int Left;
@@ -430,6 +500,7 @@ public static class UiTree
         {
             StringBuilder text = new StringBuilder();
             text.Append(new string(' ', Math.Min(Depth, 12) * 2));
+            if (Reference != null) text.Append("[" + Reference + "] ");
             text.Append(Role);
             if (Name.Length > 0) text.Append(" \"" + Shorten(Name, 70) + "\"");
             else if (Id.Length > 0) text.Append(" #" + Shorten(Id, 40));
@@ -442,6 +513,7 @@ public static class UiTree
         {
             StringBuilder text = new StringBuilder();
             text.Append("{\"depth\":" + Depth);
+            if (Reference != null) text.Append(",\"ref\":" + Quote(Reference));
             text.Append(",\"role\":" + Quote(Role));
             text.Append(",\"name\":" + Quote(Name));
             text.Append(",\"id\":" + Quote(Id));

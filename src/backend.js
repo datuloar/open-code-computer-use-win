@@ -194,25 +194,22 @@ export function humanStopSeconds() {
   return ageSeconds('opencode-cu.cancelled');
 }
 
-export function forgetHumanStop() {
-  removeQuietly(temp('opencode-cu.cancelled'));
-}
-
 export function cursorMayBeHidden() {
   return Number.isFinite(ageSeconds('opencode-cu.cursor'));
 }
 
 export function requireIndicator() {
-  if (process.env.OPENCODE_CU_ALLOW_NO_INDICATOR === '1') return;
   if (indicatorIsUp() && process.env.OPENCODE_CU_OWNER && indicatorOwner() !== process.env.OPENCODE_CU_OWNER)
     throw new ToolError('another computer-use client owns the desktop; wait for it to stop');
-  if (indicatorIsUp() && indicatorProcessAlive() && humanStopSeconds() >= 600) {
+  if (Number.isFinite(humanStopSeconds()))
+    throw new ToolError('Physical ESC stopped input. Only the user can run opencode-cu resume in a terminal.');
+  if (indicatorIsUp() && indicatorProcessAlive()) {
     if (indicatorReady()) return;
     throw new ToolError('the on-screen countdown is still running; wait for the announcement to finish');
   }
   throw new ToolError(
     'the on-screen indicator is not running, so the human cannot see or stop this.\n' +
-      'Start it with "opencode-cu overlay" first, or set OPENCODE_CU_ALLOW_NO_INDICATOR=1 to override.',
+      'Start it with "opencode-cu overlay" first.',
   );
 }
 

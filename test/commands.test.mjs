@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   COMMANDS,
   commandIsGated,
+  controlArgs,
   findCommand,
   parseControlArgs,
   parseOverlayFlags,
@@ -52,7 +53,20 @@ test('the help lists every command and no command that does not exist', () => {
 
 test('only the command that injects input is gated', () => {
   const gated = COMMANDS.filter((command) => command.gated).map((command) => command.name).sort();
-  assert.deepEqual(gated, ['click', 'clipboard', 'drag', 'focus', 'key', 'keys', 'move', 'run', 'tap', 'type', 'wait-window', 'wheel']);
+  assert.deepEqual(gated, ['click', 'clipboard', 'drag', 'focus', 'invoke', 'key', 'keys', 'move', 'run', 'tap', 'type', 'wait-window', 'wheel']);
+});
+
+test('references require an observed row, tree depth and fingerprint', () => {
+  const ref = '120-20-0123456789abcdef';
+  assert.deepEqual(controlArgs(['--ref', ref, '--pid', '42']), ['', '-Reference', ref, '-TargetPid', '42']);
+  for (const invalid of ['42', '1-1-a', '0-6-0123456789abcdef', '121-6-0123456789abcdef',
+    '4-21-0123456789abcdef', '1-0-0123456789abcdef', ref + '0'])
+    assert.throws(() => controlArgs(['--ref', invalid]), /complete ref/);
+  for (const extra of [['Save'], ['--role', 'Button'], ['--ref', ref], ['--all'], ['--depth', '2']])
+    assert.throws(() => controlArgs(['--ref', ref, ...extra]));
+  assert.throws(() => parseWindowArgs(['--ref', ref]), /unknown flag/);
+  assert.throws(() => parseWindowArgs(['--numbered']), /unknown flag/);
+  assert.throws(() => controlArgs([]), /control name or ref/);
 });
 
 test('doctor and self-test are the only commands that run off Windows', () => {

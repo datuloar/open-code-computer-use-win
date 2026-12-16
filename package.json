@@ -1,6 +1,6 @@
 {
   "name": "opencode-computer-use",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Windows desktop tools for OpenCode: UI Automation, OCR, screenshots and gated mouse/keyboard input with a visible ESC indicator.",
   "type": "module",
   "main": "opencode/plugin.js",

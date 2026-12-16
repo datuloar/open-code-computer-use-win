@@ -20,21 +20,33 @@ public static class InputInjector
         Console.WriteLine("MOVED " + x + "," + y);
     }
 
-    public static void Click(int x, int y, string mode)
+    public static void Click(int x, int y, string mode, string preview, Action recheck)
     {
         if (Array.IndexOf(ClickModes, mode) < 0)
         {
             throw new ArgumentException(
                 "click mode must be left, right, middle, double or triple, got \"" + mode + "\"");
         }
+        string surface = InputGuard.Surface(x, y);
+        if (!string.IsNullOrEmpty(preview)) InputGuard.Check(preview, InputGuard.Preview(x, y));
         MovePointer(x, y, 60);
+        Action verify = delegate
+        {
+            if (recheck != null)
+            {
+                recheck();
+                StateFiles.RequireInput();
+            }
+            InputGuard.Check(surface, InputGuard.Surface(x, y));
+            InputGuard.CheckPointer(x, y);
+        };
         if (mode == "right")
         {
-            Tap(Native.MOUSEEVENTF_RIGHTDOWN, Native.MOUSEEVENTF_RIGHTUP);
+            Tap(Native.MOUSEEVENTF_RIGHTDOWN, Native.MOUSEEVENTF_RIGHTUP, verify);
         }
         else if (mode == "middle")
         {
-            Tap(Native.MOUSEEVENTF_MIDDLEDOWN, Native.MOUSEEVENTF_MIDDLEUP);
+            Tap(Native.MOUSEEVENTF_MIDDLEDOWN, Native.MOUSEEVENTF_MIDDLEUP, verify);
         }
         else
         {
@@ -42,31 +54,41 @@ public static class InputInjector
             for (int index = 0; index < times; index++)
             {
                 if (index > 0) System.Threading.Thread.Sleep(60);
-                Tap(Native.MOUSEEVENTF_LEFTDOWN, Native.MOUSEEVENTF_LEFTUP);
+                Tap(Native.MOUSEEVENTF_LEFTDOWN, Native.MOUSEEVENTF_LEFTUP, verify);
             }
         }
         Console.WriteLine("CLICKED " + x + "," + y + " " + mode);
     }
 
-    public static void Drag(int fromX, int fromY, int toX, int toY)
+    public static void Drag(int fromX, int fromY, int toX, int toY, string preview)
     {
         ValidatePoint(toX, toY);
+        string surface = InputGuard.Surface(fromX, fromY);
+        if (!string.IsNullOrEmpty(preview)) InputGuard.Check(preview, InputGuard.DragPreview(fromX, fromY, toX, toY));
         MovePointer(fromX, fromY, 90);
-        MouseEvent(Native.MOUSEEVENTF_LEFTDOWN);
-        System.Threading.Thread.Sleep(90);
+        MouseEvent(Native.MOUSEEVENTF_LEFTDOWN, delegate {
+            InputGuard.Check(surface, InputGuard.Surface(fromX, fromY));
+            InputGuard.CheckPointer(fromX, fromY);
+        });
         try
         {
+            System.Threading.Thread.Sleep(90);
             int steps = DragSteps(fromX, fromY, toX, toY);
+            int previousX = fromX;
+            int previousY = fromY;
             for (int step = 1; step <= steps; step++)
             {
                 StateFiles.RequireInput();
+                InputGuard.CheckPointer(previousX, previousY);
                 double progress = Theme.Smooth((double)step / steps);
                 int x = (int)Math.Round(fromX + (toX - fromX) * progress);
                 int y = (int)Math.Round(fromY + (toY - fromY) * progress);
-                Native.SetCursorPos(x, y);
+                if (!Native.SetCursorPos(x, y)) throw new InvalidOperationException("SetCursorPos failed during drag");
+                previousX = x;
+                previousY = y;
                 System.Threading.Thread.Sleep(DragStepMs);
             }
-            Native.SetCursorPos(toX, toY);
+            InputGuard.CheckPointer(toX, toY);
             System.Threading.Thread.Sleep(90);
         }
         finally
@@ -102,9 +124,11 @@ public static class InputInjector
         Console.WriteLine("HWHEEL " + delta + " at " + x + "," + y);
     }
 
-    public static void Type(string text)
+    public static void Type(string text, string expected)
     {
         int completed = 0;
+        if (string.IsNullOrEmpty(expected)) expected = InputGuard.Keyboard();
+        Action check = delegate { InputGuard.Check(expected, InputGuard.Keyboard()); };
         try
         {
             foreach (char character in text)
@@ -112,7 +136,7 @@ public static class InputInjector
                 if (character == '\r') continue;
                 if (character == '\n')
                 {
-                    Press("Enter");
+                    SendNamed("Enter", false, check);
                     Release("Enter");
                     completed++;
                     System.Threading.Thread.Sleep(TextGapMs);
@@ -120,13 +144,13 @@ public static class InputInjector
                 }
                 if (character == '\t')
                 {
-                    Press("Tab");
+                    SendNamed("Tab", false, check);
                     Release("Tab");
                     completed++;
                     System.Threading.Thread.Sleep(TextGapMs);
                     continue;
                 }
-                KeyEvent(0, character, Native.KEYEVENTF_UNICODE, false);
+                KeyEvent(0, character, Native.KEYEVENTF_UNICODE, false, check);
                 System.Threading.Thread.Sleep(TextGapMs);
                 KeyEvent(0, character, Native.KEYEVENTF_UNICODE, true);
                 completed++;
@@ -141,9 +165,9 @@ public static class InputInjector
         Console.WriteLine("TYPED " + text.Length + " chars");
     }
 
-    public static void Press(string name)
+    public static void Press(string name, string expected)
     {
-        SendNamed(name, false);
+        SendNamed(name, false, delegate { InputGuard.Check(expected, InputGuard.Keyboard()); });
     }
 
     public static void Release(string name)
@@ -151,17 +175,17 @@ public static class InputInjector
         SendNamed(name, true);
     }
 
-    public static void Key(string name, string phase)
+    public static void Key(string name, string phase, string expected)
     {
         if (phase != "" && phase != "down" && phase != "up")
         {
             throw new ArgumentException("key phase must be down or up, got \"" + phase + "\"");
         }
-        if (phase == "down") Press(name);
+        if (phase == "down") Press(name, expected);
         else if (phase == "up") Release(name);
         else
         {
-            Press(name);
+            Press(name, expected);
             Release(name);
         }
         Console.WriteLine("KEY " + name + " " + phase);
@@ -184,7 +208,7 @@ public static class InputInjector
         if (settleMs > 0) System.Threading.Thread.Sleep(settleMs);
     }
 
-    private static void ValidatePoint(int x, int y)
+    public static void ValidatePoint(int x, int y)
     {
         if (x < -32767 || x > 32767 || y < -32767 || y > 32767)
             throw new ArgumentException("coordinates must be between -32767 and 32767");
@@ -192,11 +216,11 @@ public static class InputInjector
             throw new ArgumentException("the point is outside the primary screen; refresh the window or screenshot before acting");
     }
 
-    private static void Tap(uint down, uint up)
+    private static void Tap(uint down, uint up, Action check)
     {
-        MouseEvent(down);
-        System.Threading.Thread.Sleep(TapMs);
-        MouseEvent(up);
+        MouseEvent(down, check);
+        try { System.Threading.Thread.Sleep(TapMs); }
+        finally { MouseEvent(up); }
     }
 
     private static void SendWheel(int delta, uint flags)
@@ -209,7 +233,7 @@ public static class InputInjector
         Send(input);
     }
 
-    private static void SendNamed(string name, bool up)
+    private static void SendNamed(string name, bool up, Action check = null)
     {
         ushort virtualKey;
         bool extended;
@@ -219,33 +243,34 @@ public static class InputInjector
             virtualKey,
             Native.MapVirtualKey(virtualKey, 0),
             extended ? Native.KEYEVENTF_EXTENDEDKEY : 0,
-            up);
+            up, check);
     }
 
-    private static void MouseEvent(uint flags)
+    private static void MouseEvent(uint flags, Action check = null)
     {
         INPUT input = new INPUT();
         input.type = Mouse;
         input.u.mi.dwFlags = flags;
-        Send(input);
+        Send(input, check);
     }
 
-    private static void KeyEvent(ushort virtualKey, ushort scan, uint flags, bool up)
+    private static void KeyEvent(ushort virtualKey, ushort scan, uint flags, bool up, Action check = null)
     {
         INPUT input = new INPUT();
         input.type = Keyboard;
         input.u.ki.wVk = virtualKey;
         input.u.ki.wScan = scan;
         input.u.ki.dwFlags = flags | (up ? Native.KEYEVENTF_KEYUP : 0);
-        Send(input);
+        Send(input, check);
     }
 
-    private static void Send(INPUT input)
+    private static void Send(INPUT input, Action check = null)
     {
         bool releasing = input.type == Keyboard
             ? (input.u.ki.dwFlags & Native.KEYEVENTF_KEYUP) != 0
             : (input.u.mi.dwFlags & (Native.MOUSEEVENTF_LEFTUP | Native.MOUSEEVENTF_RIGHTUP | Native.MOUSEEVENTF_MIDDLEUP)) != 0;
         if (!releasing) StateFiles.RequireInput();
+        if (check != null) check();
         INPUT[] batch = new INPUT[] { input };
         uint sent = Native.SendInput(1, batch, Marshal.SizeOf(typeof(INPUT)));
         if (sent != 1)

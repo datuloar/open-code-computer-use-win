@@ -7,7 +7,7 @@ import {
   brokerIsUp,
   cursorMayBeHidden,
   exec,
-  forgetHumanStop,
+  humanStopSeconds,
   indicatorIsUp,
   indicatorProcessAlive,
   indicatorReady,
@@ -169,7 +169,7 @@ export function controlRole(value) {
   return value;
 }
 
-export function parseWindowArgs(args, allowRole = false) {
+export function parseWindowArgs(args, allowRole = false, allowNumbered = false, allowRef = false) {
   const rest = [];
   let depth = null;
   let pid = null;
@@ -177,8 +177,20 @@ export function parseWindowArgs(args, allowRole = false) {
   let json = false;
   let all = false;
   let role;
+  const extra = {};
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
+    if (argument === '--numbered' && allowNumbered) {
+      extra.numbered = true;
+      continue;
+    }
+    if (argument === '--ref' && allowRef) {
+      const ref = args[++index];
+      if (extra.ref || !/^(?:[1-9]\d?|1[01]\d|120)-(?:[1-9]|1\d|20)-[a-f0-9]{16}$/.test(ref))
+        throw new ToolError('use one complete ref from a numbered tree');
+      extra.ref = ref;
+      continue;
+    }
     if (argument === '--role' && allowRole) {
       role = controlRole(args[++index]);
       continue;
@@ -209,7 +221,7 @@ export function parseWindowArgs(args, allowRole = false) {
     rest.push(argument);
   }
   if (pid !== null && title !== null) throw new ToolError('--pid and --title both pick the window, pass one of them');
-  return { rest, depth, pid, title, json, all, ...(role === undefined ? {} : { role }) };
+  return { rest, depth, pid, title, json, all, ...extra, ...(role === undefined ? {} : { role }) };
 }
 
 function windowFlags(options) {
@@ -277,9 +289,10 @@ async function runRead(args) {
 }
 
 async function runTree(args) {
-  const options = parseWindowArgs(args);
+  const options = parseWindowArgs(args, false, true);
   if (options.rest.length > 0) throw new ToolError(`tree takes flags only, got "${options.rest[0]}"`);
-  console.log(await ps(['tree', ...windowFlags(options)]));
+  if (options.numbered && options.all) throw new ToolError('--numbered cannot be combined with --all');
+  console.log(await ps(['tree', ...windowFlags(options), ...(options.numbered ? ['-Numbered'] : [])]));
 }
 
 async function runFind(args) {
@@ -288,26 +301,36 @@ async function runFind(args) {
   console.log(await ps(['find', needle, ...windowFlags(options)]));
 }
 
-async function runTap(args) {
-  const options = parseWindowArgs(args, true);
-  if (options.json) throw new ToolError('tap reports what it clicked, it takes no --json');
-  const needle = required(options.rest.join(' '), 'the name of the control to click');
-  console.log(await input(['tap', needle, ...windowFlags(options)]));
+export function controlArgs(args) {
+  const options = parseWindowArgs(args, true, false, true);
+  if (options.json || options.all || options.depth !== null) throw new ToolError('unexpected control action flag');
+  if (options.ref !== undefined) {
+    if (options.role || options.rest.length) throw new ToolError('pass a ref alone without text or role');
+    return ['', '-Reference', options.ref, ...windowFlags(options)];
+  }
+  return [required(options.rest.join(' '), 'control name or ref'), ...windowFlags(options)];
+}
+
+function controlAction(action) {
+  return async (args, { guard } = {}) => {
+    const request = [action, ...controlArgs(args), ...(guard ? ['-ExpectedTarget', guard] : [])];
+    console.log(await (action === 'highlight' ? ps(request) : input(request)));
+  };
 }
 
 async function runMove(args) {
   console.log(await input(['move', String(coordinate(args[0], 'x')), String(coordinate(args[1], 'y'))]));
 }
 
-async function runClick(args) {
+async function runClick(args, { guard = '' } = {}) {
   const mode = oneOf(args[2] ?? 'left', CLICK_MODES, 'click mode');
-  console.log(await input(['click', String(coordinate(args[0], 'x')), String(coordinate(args[1], 'y')), mode]));
+  console.log(await input(['click', String(coordinate(args[0], 'x')), String(coordinate(args[1], 'y')), mode, guard]));
 }
 
-async function runDrag(args) {
+async function runDrag(args, { guard = '' } = {}) {
   const from = [coordinate(args[0], 'x'), coordinate(args[1], 'y')];
   const to = [coordinate(args[2], 'to x'), coordinate(args[3], 'to y')];
-  console.log(await input(['drag', ...from, ...to].map(String)));
+  console.log(await input(['drag', ...from, ...to, guard].map(String)));
 }
 
 async function runWheel(args) {
@@ -322,25 +345,35 @@ async function runWheel(args) {
   console.log(await input(['wheel', String(delta), ...target, ...(horizontal ? ['--horizontal'] : [])]));
 }
 
-async function runType(args) {
+async function runType(args, { guard, signal } = {}) {
   const text = args.join(' ');
   if (!text.length) throw new ToolError('type text is required');
-  for (let index = 0; index < text.length; index += TYPE_CHUNK_CHARS) {
+  const expected = guard || await ps(['keyboard-target']);
+  for (let index = 0; index < text.length;) {
+    signal?.throwIfAborted();
     requireIndicator();
-    console.log(await input(['type', text.slice(index, index + TYPE_CHUNK_CHARS)]));
-    if (index + TYPE_CHUNK_CHARS < text.length) await sleep(30);
+    let end = Math.min(index + TYPE_CHUNK_CHARS, text.length);
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+    try {
+      console.log(await input(['type', text.slice(index, end), expected]));
+    } catch (error) {
+      if (index) error.message += ' Earlier chunks may have been entered. Inspect the field before retrying.';
+      throw error;
+    }
+    index = end;
+    if (index < text.length) await sleep(30);
   }
 }
 
-async function runKey(args) {
+async function runKey(args, { guard = '' } = {}) {
   const name = required(args[0], 'key name (Enter, Esc, Tab, Ctrl, F5, …)');
-  console.log(await input(['key', name, oneOf(args[1] ?? '', KEY_PHASES, 'key phase')]));
+  console.log(await input(['key', name, oneOf(args[1] ?? '', KEY_PHASES, 'key phase'), guard]));
 }
 
-async function runKeys(args) {
+async function runKeys(args, { guard = '' } = {}) {
   const combo = required(args[0], 'a combination like ctrl+shift+t');
   if (!combo.includes('+')) throw new ToolError('keys needs a combination like ctrl+shift+t');
-  console.log(await input(['keys', combo]));
+  console.log(await input(['keys', combo, guard]));
 }
 
 async function runClipboard(args) {
@@ -418,7 +451,8 @@ async function runOverlay(args) {
     console.log(await ps(['overlay', options.oneShot]));
     return;
   }
-  forgetHumanStop();
+  if (Number.isFinite(humanStopSeconds()))
+    throw new ToolError('Physical ESC stopped input. Only the user can run opencode-cu resume in a terminal.');
   const extra = [
     ...(options.quiet ? ['-Quiet'] : []),
     ...(options.hideCursor ? ['-HideCursor'] : []),
@@ -500,6 +534,24 @@ function describeSkillInstall() {
   return existsSync(path) ? `installed (${path})` : `not installed (${path}) - run install-opencode.ps1`;
 }
 
+async function runResume(args) {
+  if (args.length || process.env.OPENCODE_CU_OWNER || !process.stdin.isTTY || !process.stdout.isTTY)
+    throw new ToolError('Only the user can run opencode-cu resume in an interactive terminal.');
+  const marker = temp('opencode-cu.cancelled');
+  if (!existsSync(marker)) return console.log('No physical ESC stop is pending.');
+  if (indicatorIsUp()) throw new ToolError('Wait for the indicator to close first.');
+  const stamp = statSync(marker).mtimeMs;
+  const { createInterface } = await import('node:readline/promises');
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await prompt.question('Allow a new desktop countdown? Type RESUME to confirm. ');
+    if (answer !== 'RESUME' || indicatorIsUp() || statSync(marker).mtimeMs !== stamp)
+      throw new ToolError('Input remains stopped.');
+    unlinkSync(marker);
+    console.log('The next input starts a new countdown.');
+  } finally { prompt.close(); }
+}
+
 async function runMcp() {
   const { serve } = await import('./mcp.js');
   serve();
@@ -533,7 +585,7 @@ export const COMMANDS = [
   },
   {
     name: 'tree',
-    args: '[--pid N | --title <text>] [--depth N] [--all] [--json]',
+    args: '[--pid N | --title <text>] [--depth N] [--all | --numbered] [--json]',
     summary: 'the control tree of a window: role, name and a clickable point',
     run: runTree,
   },
@@ -545,10 +597,23 @@ export const COMMANDS = [
   },
   {
     name: 'tap',
-    args: '<text> [--pid N | --title <text>] [--role <role>]',
+    args: '(<text> [--role <role>] | --ref <ref>) [--pid N | --title <text>]',
     summary: 'click the one control named like that, or refuse and list the candidates',
     gated: true,
-    run: runTap,
+    run: controlAction('tap'),
+  },
+  {
+    name: 'invoke',
+    args: '(<text> [--role <role>] | --ref <ref>) [--pid N | --title <text>]',
+    summary: 'activate a visible UIA button without moving the mouse',
+    gated: true,
+    run: controlAction('invoke'),
+  },
+  {
+    name: 'highlight',
+    args: '(<text> [--role <role>] | --ref <ref>) [--pid N | --title <text>]',
+    summary: 'briefly outline a visible control without input',
+    run: controlAction('highlight'),
   },
   {
     name: 'inspect',
@@ -662,6 +727,12 @@ export const COMMANDS = [
     args: '[--announce N] [--quiet] [--hide-cursor]',
     summary: 'on-screen indicator, ESC stops it; --hide-cursor makes the marker replace the pointer',
     run: runOverlay,
+  },
+  {
+    name: 'resume',
+    args: '',
+    summary: 'acknowledge a physical ESC stop in an interactive terminal',
+    run: runResume,
   },
   {
     name: 'overlay-state',

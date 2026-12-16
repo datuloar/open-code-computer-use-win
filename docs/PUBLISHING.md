@@ -70,7 +70,8 @@ git push origin "v$version"
 ```
 
 The `release` workflow requires the tag to match `package.json`. It builds and verifies the
-export, creates the release with GitHub's generated notes, and attaches the ZIP and checksum.
+export, creates the release and attaches the ZIP and checksum. Add version-specific notes to
+`packaging/releases/v<version>.md` before tagging. If that file is absent, GitHub generates notes.
 It uses the repository's workflow token; no personal token or package registry account is needed.
 If repository policy blocks release writes, upload the locally built files to a GitHub Release.
 

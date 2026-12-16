@@ -34,7 +34,7 @@ function sourceFingerprint(root) {
 export async function runSelfTest({ root, cli, exec }) {
   assert.equal(process.platform, 'win32', 'interactive self-test requires Windows');
   assert.ok(!indicatorIsUp(), 'stop the current computer-use session before self-test');
-  assert.ok(humanStopSeconds() >= 600, 'the human pressed ESC recently; self-test will not restart control');
+  assert.ok(!Number.isFinite(humanStopSeconds()), 'the human pressed ESC; self-test will not restart control');
   const folder = mkdtempSync(join(tmpdir(), 'opencode-cu-test-'));
   const started = performance.now();
   const reportPath = join(folder, 'report.json');
@@ -74,6 +74,7 @@ export async function runSelfTest({ root, cli, exec }) {
   const callCli = (args) => exec(process.execPath, [cli, ...args], testEnvironment);
   const fixture = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'test', 'desktop-fixture.ps1'), folder], { stdio: 'ignore', windowsHide: true });
   let fixtureError;
+  testEnvironment.OPENCODE_CU_FIXTURE_PID = String(fixture.pid);
   fixture.on('error', (error) => { fixtureError = error; });
   const server = spawn(process.execPath, [cli, 'mcp'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     env: { ...process.env, ...testEnvironment } });
@@ -121,7 +122,7 @@ export async function runSelfTest({ root, cli, exec }) {
     const checkStarted = performance.now();
     const result = { id: name.replaceAll(/[^a-z0-9]+/gi, '-').toLowerCase(), name, status: 'failed' };
     try {
-      assert.ok(humanStopSeconds() >= 600, 'the human pressed ESC; self-test stops here');
+      assert.ok(!Number.isFinite(humanStopSeconds()), 'the human pressed ESC; self-test stops here');
       const value = await action();
       const detail = typeof value === 'string' ? value : value?.detail;
       if (detail) result.detail = detail;
@@ -207,13 +208,69 @@ export async function runSelfTest({ root, cli, exec }) {
       assert.match(await tool('drag', { x: 100, y: 100, to_x: x, to_y: 100 }, true), /outside the primary screen/);
       assert.equal(callCli(['pos']).split('\n')[0], before);
     });
+    const numbered = async () => tool('ui_tree', { pid: target.pid, numbered: true });
+    const refs = (tree, label) => tree.split('\n').filter((row) => row.includes('Button "' + label + '"'))
+      .map((row) => /\[(\d+-\d+-[a-f0-9]{16})\]/.exec(row)?.[1]).filter(Boolean);
+    await check('numbered tree selects exactly the second duplicate', async () => {
+      const buttons = refs(await numbered(), 'Ambiguous target');
+      assert.equal(buttons.length, 2);
+      assert.notEqual(buttons[0], buttons[1]);
+      await tool('tap', { pid: target.pid, ref: buttons[1] });
+      await until(() => existsSync(join(folder, 'candidate.txt')));
+      assert.equal(readFileSync(join(folder, 'candidate.txt'), 'utf8'), '21,');
+    });
+    const buttonPoint = async () => {
+      const row = (await numbered()).split('\n').find((line) => line.includes('Button "Test action"'));
+      const [, x, y] = /@(\d+),(\d+)/.exec(row);
+      return { x: Number(x), y: Number(y) };
+    };
+    await check('process guards reject a foreign pid before keyboard or pointer input', async () => {
+      const pid = 2147483647;
+      const before = callCli(['pos']);
+      assert.match(await tool('type', { text: 'blocked', pid }, true), /requested pid/);
+      assert.match(await tool('press', { keys: 'Tab', pid }, true), /requested pid/);
+      assert.match(await tool('click', { ...await buttonPoint(), pid }, true), /requested pid/);
+      assert.equal(callCli(['pos']), before);
+    });
+    await check('a guarded coordinate click reaches the requested process', async () => {
+      await tool('click', { ...await buttonPoint(), pid: target.pid });
+      await until(() => existsSync(join(folder, 'clicked.txt')));
+      await fixtureCommand('reset-click');
+    });
+    await check('moved targets invalidate both click and invoke references', async () => {
+      const [ref] = refs(await numbered(), 'Test action');
+      assert.ok(ref);
+      try {
+        await fixtureCommand('move-button');
+        for (const method of ['click', 'invoke'])
+          assert.match(await tool('tap', { pid: target.pid, ref, method }, true), /stale control reference/);
+        assert.ok(!existsSync(join(folder, 'clicked.txt')));
+      } finally { await fixtureCommand('restore-button'); }
+    });
+    await check('UIA invokes one button without moving the pointer and refuses edits', async () => {
+      const before = callCli(['pos']).split('\n')[0];
+      assert.match(await tool('tap', { pid: target.pid, text: 'Test editor', method: 'invoke' }, true), /InvokePattern/);
+      assert.match(await tool('tap', { pid: target.pid, text: 'Test action', method: 'invoke' }), /INVOKED Button/);
+      await until(() => existsSync(join(folder, 'clicked.txt')));
+      assert.equal(callCli(['pos']).split('\n')[0], before);
+      await fixtureCommand('reset-click');
+    });
+    await check('typing stops when another field takes focus', async () => {
+      await fixtureCommand('focus-editor');
+      const typing = tool('type', { text: 'f'.repeat(310) }, true);
+      await until(() => existsSync(join(folder, 'text.txt')) && readFileSync(join(folder, 'text.txt'), 'utf8').length > 2);
+      await fixtureCommand('switch-field');
+      assert.match(await typing, /input target changed/);
+      assert.ok(readFileSync(join(folder, 'text.txt'), 'utf8').length < 200);
+      await fixtureCommand('clear-editor');
+    });
     let clipboardSequence;
     await check('typing preserves Unicode, whitespace, tabs and newlines', async () => {
       clipboardSequence = (await fixtureCommand('clipboard')).sequence;
       assert.ok(clipboardSequence > 0, 'the clipboard sequence number is unavailable');
       await tool('tap', { pid: target.pid, text: 'Test editor' });
       const text = '  Привет "Minecraft" 😀\tmods\nsecond line  ';
-      await tool('type', { text });
+      await tool('type', { text, pid: target.pid });
       await until(() => {
         try { return readFileSync(join(folder, 'text.txt'), 'utf8').replaceAll('\r', '') === text; }
         catch { return false; }
@@ -257,6 +314,8 @@ export async function runSelfTest({ root, cli, exec }) {
     await check('tap refuses the covered control but can select the owned popup itself', async () => {
       try {
         await fixtureCommand('cover');
+        assert.match(await tool('tap', { window: target.title, text: 'Test action', method: 'invoke' }, true), /covered by another window/);
+        assert.match(await tool('highlight', { window: target.title, text: 'Test action' }, true), /covered by another window/);
         assert.match(await tool('tap', { window: target.title, text: 'Test action' }, true), /covered by another window/);
         assert.ok(!existsSync(join(folder, 'decoy-clicked.txt')));
         await tool('tap', { window: target.title, text: 'Covered target', role: 'Button' });
@@ -298,6 +357,20 @@ export async function runSelfTest({ root, cli, exec }) {
       await tool('indicator', { action: 'stop' });
       for (const name of ['alive', 'pid', 'ready', 'cursor', 'owner']) assert.ok(!existsSync(state(name)), name);
     });
+    await check('highlight leaves control off, pointer and foreground unchanged', async () => {
+      const [ref] = refs(await numbered(), 'Test action');
+      const before = callCli(['pos']);
+      assert.ok(before.includes(target.title), 'fixture lost focus before the guide');
+      assert.ok((await fixtureCommand('window-state')).focused, 'fixture did not have keyboard focus before the guide');
+      const [guide, sample] = await Promise.all([
+        tool('highlight', { pid: target.pid, ref }),
+        sleep(650).then(() => fixtureCommand('sample-guide')),
+      ]);
+      assert.match(guide, /HIGHLIGHTED Button/);
+      assert.ok(sample.visible, 'no guide outline appeared on the fixture');
+      assert.equal(callCli(['pos']), before);
+      assert.ok(!indicatorIsUp());
+    });
     await check('key releases still work after control stops', () => {
       assert.match(callCli(['key', 'Ctrl', 'up']), /KEY Ctrl up/);
     });
@@ -328,6 +401,20 @@ export async function runSelfTest({ root, cli, exec }) {
       assert.ok(!indicatorIsUp());
       assert.match(await tool('wait', { pid: target.pid, text: 'Missing fixture field', seconds: 0.5 }, true), /timed out/);
       return { metrics: { waitChecks: waiting.checks, waitForReadyMs: waiting.waitedMs } };
+    });
+    await check('an altered click target during countdown receives no input', async () => {
+      await fixtureCommand('reset-click');
+      const point = await buttonPoint();
+      const clicking = tool('click', { ...point, pid: target.pid }, true);
+      await until(() => existsSync(state('alive')));
+      try {
+        await fixtureCommand('rename-button');
+        assert.match(await clicking, /input target changed/);
+        assert.ok(!existsSync(join(folder, 'clicked.txt')));
+      } finally {
+        await fixtureCommand('restore-label');
+        await tool('indicator', { action: 'stop' });
+      }
     });
     await check('a configured one second countdown completes before control is ready', () => {
       const start = Date.now();

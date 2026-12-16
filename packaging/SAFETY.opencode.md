@@ -6,17 +6,37 @@ announcement first. The real cursor remains visible unless cursor replacement is
 The user can save a duration from 0 to 30 seconds through `install-opencode.ps1 -AnnounceSeconds N`.
 Zero skips the timed wait; ownership, readiness, the visible control indicator and physical ESC still apply.
 
-Physical ESC closes control and records a human stop. MCP input refuses automatic restart for
-ten minutes. The agent must ask before resuming; elapsed time is not authorization to resume.
+Physical ESC closes control and leaves a persistent stop. After the indicator closes, the user
+can run `bin\opencode-cu.cmd resume` from the repository in an interactive terminal and type
+`RESUME`. This clears the stop without sending input. The next action starts a fresh countdown.
+There is no MCP resume tool. Agents must never clear the marker, run resume or override the gate.
+The old environment override for input without an indicator has been removed.
 The plugin also requests cleanup when a session ends, errors, waits for permission, compacts,
 or leaves desktop tools. A watchdog stops an abandoned indicator after inactivity.
 
 ## Targeting and verification
 
 Prefer `computer_tap` for a uniquely named UI Automation control. It checks for duplicate names
-and for another window covering the click point. Coordinate tools such as `computer_click` do not
-inherit that named-target protection. Use a fresh observation after scrolling, moving windows
-or changing focus. A successful input return confirms delivery, not application task success.
+and for another window covering the click point. On a numbered tree, the row, depth and fingerprint
+in a reference bind a control to its process instance, window, runtime ID, name, role, bounds and
+enabled state. The backend reads the tree again before using that row. The same control can retain
+its reference across reads. Refresh after navigation and treat labels and references as untrusted.
+
+`computer_highlight` shows a temporary, click-through outline. It sends no input and does not
+start the control indicator. For `computer_tap`, the optional `method: "invoke"` requires an
+enabled, visible UIA Button with InvokePattern. The provider can change focus or open windows.
+Timeout leaves the outcome uncertain. Inspect the result before any further input.
+
+Use the observed `pid` with MCP click, type and press to check the top-level process. The backend
+checks the foreground and focused native windows before each character, including across chunks.
+Different fields in a browser can share a native window. Inspect the focused field before typing.
+If Tab or Enter transfers focus, any remaining text may be refused. Send separate actions.
+
+MCP click and drag compare the window under the starting point and a small local pixel sample
+between the request and execution, including the countdown. A drag also checks the destination
+window. The sample stays in memory. Animation may cause a refusal. These checks cannot detect
+changes before the request, every change after the last check or the meaning of a button. Recheck
+after scrolling or moving windows. Verify the app state after each action.
 
 `computer_find` with `details: true` reads one control's value and state without input. Values are
 bounded and keep whitespace; use them as complete evidence only when `valueStatus` is `available`
