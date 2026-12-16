@@ -6,6 +6,7 @@ import { parseAnnounceSeconds } from './settings.js';
 
 export const SERVER_NAME = 'computer';
 export const SKILL_NAME = 'opencode-computer-use';
+export const SETUP_SKILL = 'opencode-computer-use-setup';
 export const pluginUrl = pathToFileURL(join(root, 'opencode', 'plugin.js')).href;
 export const instructionsPath = join(root, 'opencode', 'INSTRUCTIONS.md');
 export const backgroundInstructionsPath = join(root, 'opencode', 'BACKGROUND.md');

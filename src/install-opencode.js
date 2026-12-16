@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { root } from './backend.js';
-import { configureOpenCode, pluginUrl, SERVER_NAME, SKILL_NAME } from './opencode.js';
+import { configureOpenCode, pluginUrl, SERVER_NAME, SKILL_NAME, SETUP_SKILL } from './opencode.js';
 
 export function parseConfig(source) {
   const chars = [...source.replace(/^\uFEFF/, '')];
@@ -58,17 +58,24 @@ function atomicWrite(file, content) {
   finally { if (existsSync(staged)) unlinkSync(staged); }
 }
 
-export function installOpenCode({ configDir, configPath, node = process.execPath, uninstall = false, model, mode, announceSeconds, write = atomicWrite }) {
+export function installationPaths({ configDir, configPath } = {}) {
   const directory = resolve(configDir || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'opencode'));
   const jsonc = join(directory, 'opencode.jsonc');
   const file = resolve(configPath || process.env.OPENCODE_CONFIG || (existsSync(jsonc) ? jsonc : join(directory, 'opencode.json')));
+  const skills = [SKILL_NAME, SETUP_SKILL].map(name => ({
+    path: join(directory, 'skills', name, 'SKILL.md'),
+    source: join(root, 'opencode', ...(name === SKILL_NAME ? [] : ['skills', name]), 'SKILL.md'),
+  }));
+  return { directory, file, skills };
+}
+
+export function installOpenCode({ configDir, configPath, node = process.execPath, uninstall = false, model, mode, announceSeconds, write = atomicWrite }) {
+  const { directory, file, skills } = installationPaths({ configDir, configPath });
   const original = existsSync(file) ? readFileSync(file, 'utf8') : '{}';
   const config = parseConfig(original);
   const before = JSON.stringify(config);
   const isOurPlugin = (plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === pluginUrl;
   if (config.plugin !== undefined && !Array.isArray(config.plugin)) throw new Error('OpenCode plugin must be an array');
-  const skillFile = join(directory, 'skills', SKILL_NAME, 'SKILL.md');
-  const skill = readFileSync(join(root, 'opencode', 'SKILL.md'), 'utf8');
   if (uninstall) {
     if (config.plugin) config.plugin = config.plugin.filter((plugin) => !isOurPlugin(plugin));
     if (config.mcp?.[SERVER_NAME]?.command?.[1] === join(root, 'opencode', 'mcp.js')) delete config.mcp[SERVER_NAME];
@@ -85,15 +92,16 @@ export function installOpenCode({ configDir, configPath, node = process.execPath
   const backups = join(directory, 'backups', 'computer-use', stamp);
   const backup = (path) => {
     mkdirSync(backups, { recursive: true });
-    const target = join(backups, path === file ? 'opencode-config' + (file.endsWith('.jsonc') ? '.jsonc' : '.json') : 'SKILL.md');
+    const target = join(backups, path === file ? 'opencode-config' + (file.endsWith('.jsonc') ? '.jsonc' : '.json')
+      : path === skills[0].path ? 'SKILL.md' : 'SETUP-SKILL.md');
     copyFileSync(path, target);
   };
   const changes = [];
-  if (uninstall) {
-    if (existsSync(skillFile) && readFileSync(skillFile, 'utf8') === skill)
-      changes.push({ path: skillFile, before: skill, after: null });
-  } else if (!existsSync(skillFile) || readFileSync(skillFile, 'utf8') !== skill) {
-    changes.push({ path: skillFile, before: existsSync(skillFile) ? readFileSync(skillFile, 'utf8') : null, after: skill });
+  for (const { path, source } of skills) {
+    const previous = existsSync(path) ? readFileSync(path, 'utf8') : null;
+    const skill = readFileSync(source, 'utf8');
+    if (uninstall ? previous === skill : previous !== skill)
+      changes.push({ path, before: previous, after: uninstall ? null : skill });
   }
   if (before !== JSON.stringify(config)) {
     changes.push({ path: file, before: existsSync(file) ? original : null, after: JSON.stringify(config, null, 2) + '\n' });
@@ -121,7 +129,7 @@ export function installOpenCode({ configDir, configPath, node = process.execPath
     }
     throw error;
   }
-  return { config: file, skill: skillFile, backups: existsSync(backups) ? backups : null, installed: !uninstall };
+  return { config: file, skill: skills[0].path, setupSkill: skills[1].path, backups: existsSync(backups) ? backups : null, installed: !uninstall };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

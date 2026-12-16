@@ -37,7 +37,8 @@ export function tabFixture(app, beforeSwitch) {
     const read = expression => evaluate(sessionId, expression);
     await until(() => read('location.origin === ' + JSON.stringify(origin) + ' && document.readyState === "complete" && !document.hidden'), 'visible page');
     const tabs = (await b.send('Target.getTargets', { filter: [{ type: 'tab' }] })).targetInfos;
-    const matching = tabs.filter(t => t.type === 'tab' && t.url.startsWith(origin + '/'));
+    const href = await read('location.href');
+    const matching = tabs.filter(t => t.type === 'tab' && t.url === href);
     assert.equal(matching.length, 1);
     await b.send('Extensions.triggerAction', { id: extensionId, targetId: matching[0].targetId });
     await until(async () => await badge() === 'WAIT', 'toolbar grant');

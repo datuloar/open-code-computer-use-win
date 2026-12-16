@@ -92,12 +92,21 @@ clients use unprefixed tool names and must manage indicator cleanup themselves.
 
 ## Confirm the connection
 
+From the permanent folder, run `node src/doctor.js`. For shared tabs add `--tabs`.
+For a custom installation pass `--config-dir <folder> --config <file>`. The diagnostic
+reads the configured MCP entry, plugin, mode, countdown, both installed skills and,
+optionally, the Windows native host. It prints no tokens or configuration contents.
+Exit code 0 means these static checks passed, 1 means a check failed and 2 means invalid
+arguments. A `different` server may point to another copy. Find it before reinstalling.
+Browser approval and the live MCP connection are separate checks.
+
 ```powershell
 opencode mcp list
 opencode debug skill
 ```
 
-Expect a connected `computer` MCP server and the `opencode-computer-use` skill. Ask OpenCode:
+Expect a connected `computer` MCP server and both skills. Use `opencode-computer-use-setup`
+to diagnose installation issues and `opencode-computer-use` to operate apps. Try this request.
 
 ```text
 Load opencode-computer-use. List my open windows with computer_windows.
@@ -131,12 +140,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -Conf
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -ConfigPath 'D:\OpenCodeConfig\opencode.json'
 ```
 
-`-ConfigDir` selects where the skill and backups go. `-ConfigPath` selects the config file;
-combine the two when both locations are custom. Configure OpenCode to load the same location.
+`-ConfigDir` selects where the skills and backups go. `-ConfigPath` selects the config file.
+Combine the two when both locations are custom. Configure OpenCode to load the same location.
 See the official [configuration guide](https://opencode.ai/docs/config/).
 
 The installer adds a local plugin URL, a `computer` MCP entry with an absolute Node path, and
-the skill. At startup the plugin adds desktop instructions and binds its own control identity.
+both skills. At startup the plugin adds desktop instructions and binds its own control identity.
 These instructions tell OpenCode when to use desktop tools, how to choose a small observation,
 when to load the detailed skill and how to verify the result. They load automatically in new
 sessions. After setup, ask for your app task in ordinary language.
@@ -182,8 +191,8 @@ Run from the installed folder, with the same custom path flags if you used them:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -Uninstall
 ```
 
-Restart OpenCode. The installer removes its own plugin URL and MCP entry. It deletes the skill
-only if the file still matches the distributed copy; edited skills remain. Backups remain.
+Restart OpenCode. The installer removes its own plugin URL and MCP entry. It deletes each
+skill only if the file still matches the distributed copy. Edited skills and backups remain.
 Once uninstalled, the repository folder can be removed. Optional vision files are separate.
 
 ## Troubleshoot

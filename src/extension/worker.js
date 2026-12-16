@@ -1,5 +1,5 @@
 import { webControls } from './web-controls.js';
-import { tabActions, withinOrigin, samePage } from './tab-policy.js';
+import { tabActions, withinOrigin, resolveLink } from './tab-policy.js';
 
 const title = 'Share this tab and same-site links with OpenCode. Switch tabs to start.';
 const host = 'win.opencode.computer_use';
@@ -38,10 +38,11 @@ async function bindDocument(s, url, initial) {
   const key = crypto.randomUUID();
   const [frame] = await chrome.scripting.executeScript({
     target: { tabId: s.id, frameIds: [0] }, world: 'ISOLATED', injectImmediately: !initial,
-    func: (origin, href, key, initial) => {
+    func: (origin, href, key, initial, previous) => {
       if (window !== window.top || location.origin !== origin || location.href !== href || document.prerendering ||
           (!initial && (!document.hidden || document.hasFocus()))) return false;
-      if (!initial && document.readyState === 'loading') return 'loading';
+      if (!initial && (document.readyState === 'loading' || window.navigation?.transition)) return 'loading';
+      const retained = !initial && globalThis.openCodeWindow?.key === previous;
       globalThis.openCodeWindow?.cleanup?.();
       const cleanup = () => {
         if (globalThis.openCodeWindow?.key === key) globalThis.openCodeWindow = undefined;
@@ -52,12 +53,12 @@ async function bindDocument(s, url, initial) {
       globalThis.openCodeWindow = { key, cleanup, byId: new Map(), nodes: new WeakMap() };
       window.addEventListener('pagehide', cleanup, { once: true });
       document.addEventListener('visibilitychange', visible);
-      return true;
-    }, args: [s.origin, url, key, initial],
+      return { retained };
+    }, args: [s.origin, url, key, initial, s.key ?? null],
   });
-  if (s !== current || !frame?.result || !frame.documentId || frame.frameId !== 0 ||
-      (!initial && frame.documentId === s.doc && !samePage(s.url, url))) return false;
+  if (s !== current || !frame?.result || !frame.documentId || frame.frameId !== 0) return false;
   if (frame.result === 'loading') return 'loading';
+  if (!initial && frame.documentId === s.doc && !frame.result.retained) return false;
   s.doc = frame.documentId;
   s.key = key;
   s.url = url;
@@ -76,8 +77,11 @@ async function execute(s, task, until, destination = null) {
   return results[0].result;
 }
 
-async function follow(s, message, href) {
+async function follow(s, message, candidate) {
+  const href = resolveLink(candidate);
+  if (!href) return { error: 'cannot verify a single link destination without running page code' };
   if (!withinOrigin(href, s.origin)) return { error: 'follow requires a link on the exact shared origin' };
+  if (href === s.url) return { error: 'this link already points to the current page' };
   const deadline = Date.now() + 12000;
   s.next = href;
   const sent = await execute(s, message.task, message.until, href);

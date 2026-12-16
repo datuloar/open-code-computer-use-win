@@ -8,8 +8,9 @@ For a signed-in tab, the user must share that page with the extension and switch
 Call `computer_background` with `{"action":"chrome_tab","url":"https://example.org"}`
 or use edge_tab. Supply only the requested origin. Never ask for credentials, cookies or
 the URL of a private document. Use refs only, without capture, key, raw URLs or submission.
-For an internal hyperlink call `follow` with target and the full ref. The link must open
-in the same tab on the same origin. On FOLLOWED, keep the target, use only the returned
+For an internal hyperlink call `follow` with target and the full ref. Literal JavaScript
+routes and _blank links reuse this tab on the same origin. Never run a handler yourself.
+On FOLLOWED, keep the target, use only the returned
 tree's new refs and check the new heading. Repeat for the next link. Stop on a redirect,
 missing grant or timeout. Never replay a possibly completed transition.
 Returning to the tab revokes access. A missing grant requires a new user action. Stop leaves

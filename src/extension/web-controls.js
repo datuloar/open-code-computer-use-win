@@ -17,10 +17,29 @@ export function webControls(input, share = null) {
       /(?:^|\s)(one-time-code|cc-\S+|current-password|new-password)(?:$|\s)/i.test(el.autocomplete || '')));
   const textBox = el => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement &&
     ['text', 'search', 'tel', 'url', 'email'].includes(el.type));
+  const route = el => el.matches('a[href],[role=link]') ||
+    (el.matches('button,input[type=button],a,[role=button],[tabindex]') &&
+      /(?:\blocation\b|\bopen\s*\()/.test(el.getAttribute('onclick') || ''));
+  function candidate(el) {
+    let href = el.getAttribute('href')?.trim() || '';
+    let script = el.getAttribute('onclick')?.trim() || null;
+    if (script && /^return\s+false\s*;?$/.test(script)) script = null;
+    if (/^javascript:/i.test(href)) {
+      if (!/^javascript:\s*(?:void\s*\(\s*0\s*\)|;?)\s*;?$/i.test(href)) {
+        if (script) return;
+        script = href;
+      }
+      href = '';
+    }
+    if (href === '#' && script) href = '';
+    if (!href && el.matches('[role=link]')) href = el.getAttribute('data-href') || '';
+    return { href, script, base: document.baseURI };
+  }
   const role = el => {
     if (textBox(el) || el.type === 'password') return 'Edit';
     if (el.matches('input[type=checkbox],[role=checkbox],[role=switch]')) return 'CheckBox';
     if (el.matches('input[type=radio],[role=radio]')) return 'RadioButton';
+    if (share && route(el)) return 'Hyperlink';
     if (el.matches('button,input[type=button],input[type=submit],[role=button]')) return 'Button';
     if (el.matches('a[href],[role=link]')) return 'Hyperlink';
     if (el.matches('select')) return 'ComboBox';
@@ -41,7 +60,8 @@ export function webControls(input, share = null) {
   }
   const signature = (el, info) => JSON.stringify([info, location.href, el.type, el.id, el.getAttribute('href'),
     el.getAttribute('name'), el.getAttribute('formaction'), el.form?.action, el.type === 'password',
-    el instanceof HTMLAnchorElement ? [el.href, el.target, el.hasAttribute('download'), document.querySelector('base[target]')?.target] : null]);
+    share && route(el) ? [document.baseURI, el.getAttribute('onclick'), el.getAttribute('data-href'),
+      el.getAttribute('target'), el.hasAttribute('download'), document.querySelector('base[target]')?.target] : null]);
   const fieldValue = el => {
     if (protectedField(el)) return null;
     if (el instanceof HTMLSelectElement && !el.multiple) return el.selectedOptions[0]?.label ?? '';
@@ -49,7 +69,7 @@ export function webControls(input, share = null) {
   };
   if (action === 'tree') {
     const lines = [];
-    const elements = document.querySelectorAll('html,input:not([type=hidden]),textarea,select,button,summary,a[href],h1,h2,h3,[role],[tabindex]');
+    const elements = document.querySelectorAll('html,input:not([type=hidden]),textarea,select,button,summary,a[href],a[onclick],h1,h2,h3,[role],[tabindex]');
     for (let i = 0; i < Math.min(elements.length, 3000); i++) {
       const el = elements[i];
       if (hidden(el)) continue;
@@ -100,25 +120,25 @@ export function webControls(input, share = null) {
       el.control?.matches('input[type=password],input[type=file]')) return fail('protected or disabled browser control');
   if (share) {
     if (action === 'follow') {
-      if (!(el instanceof HTMLAnchorElement) || !el.getAttribute('href')?.trim() ||
-          info.role !== 'Hyperlink' || info.width < 1 || info.height < 1)
+      if (!(el instanceof HTMLElement) || !route(el) || info.role !== 'Hyperlink' || info.width < 1 || info.height < 1)
         return fail('follow needs a visible hyperlink ref from this page');
       const target = el.getAttribute('target') ?? document.querySelector('base[target]')?.target ?? '';
-      if ((target && target.toLowerCase() !== '_self') || el.hasAttribute('download') ||
-          el.matches('[ping],[attributionsrc],[aria-haspopup=true]'))
-        return fail('only direct links in this tab are supported, without downloads or popups');
-      const href = el.href;
-      if (href === location.href) return fail('this link already points to the current page');
-      if (!share.destination) return { candidate: href };
-      if (href !== share.destination || el.origin !== share.origin || el.username || el.password ||
-          !['https:', 'http:'].includes(el.protocol))
+      if (!['', '_self', '_blank'].includes(target.toLowerCase()) ||
+          el.matches('[ping],[attributionsrc],[aria-haspopup]:not([aria-haspopup=false]),[formtarget],[formaction],[popovertarget]') ||
+          (el.form && ['submit', 'image'].includes(el.type)))
+        return fail('named windows, popups and form submission are unavailable in shared tabs');
+      const link = candidate(el);
+      if (!link) return fail('ambiguous link destination');
+      if (!share.destination) return { candidate: link };
+      const dest = new URL(share.destination);
+      if (dest.origin !== share.origin || dest.username || dest.password || !['https:', 'http:'].includes(dest.protocol))
         return fail('the requested link changed or left the shared site');
-      location.assign(href);
+      location.assign(dest.href);
       return { started: true };
     }
     if (!['set', 'append', 'select', 'toggle', 'invoke', 'scroll', 'expand', 'collapse'].includes(action))
       return fail('shared tabs require a supported control ref');
-    const link = el.closest('a[href],area[href]');
+    const link = el.closest('a[href],area[href],[role=link]') || info.role === 'Hyperlink' || route(el);
     if (link || el.hasAttribute('formtarget') || el.hasAttribute('popovertarget') ||
         (el.form && ['submit', 'image'].includes(el.type)) || el.closest('[download]'))
       return fail('use follow for same-site link navigation. Downloads and form submission are unavailable in shared tabs');

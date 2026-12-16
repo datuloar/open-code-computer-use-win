@@ -4,7 +4,7 @@ Use `computer_*` for Windows GUI tasks. Use file and shell tools for code, files
 Load `opencode-computer-use` once before input when available. Keep these rules even without it.
 
 Use `computer_background` for inactive pid, edge/chrome with url, or edge_tab/chrome_tab
-with shared HTTPS origin as url. For shared links use follow with target and ref, then new refs.
+with shared HTTPS origin as url. Use follow with target and ref for shared links (also JS and _blank), then new refs.
 Verify and stop. Never fall back to foreground. Steps below take the desktop.
 
 List `computer_windows` once, choose a window, and reuse its pid. When a dialog opens, inspect the

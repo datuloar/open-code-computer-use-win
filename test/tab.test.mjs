@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { root } from '../src/backend.js';
 import { backgroundCli, isBrowserTarget, parseBackground, tabOrigin } from '../src/background.js';
 import { decoder, extensionId, frameMessage, offeredTab, slotName } from '../src/tab-protocol.js';
-import { samePage, withinOrigin } from '../src/extension/tab-policy.js';
+import { resolveLink, withinOrigin } from '../src/extension/tab-policy.js';
 
 test('only an observed hyperlink in a shared tab can request follow', () => {
   const ref = '5-1-f1234567890abcde';
@@ -32,12 +32,32 @@ test('a follow destination stays on the exact origin without embedded credential
     assert.equal(withinOrigin(url, site), false);
 });
 
-test('only fragments may keep the same document after a link transition', () => {
-  const base = 'https://example.org/page?mode=1';
-  assert(samePage(base, base + '#details'));
-  assert(samePage(base + '#start', base + '#details'));
-  assert(!samePage(base, base + '2'));
-  assert(!samePage(base, 'https://example.org/other?mode=1'));
+const base = 'https://example.org/folder/start';
+test('literal browser routes resolve against the document base without executing code', () => {
+  for (const script of [
+    "javascript:window.open('next', '_blank')", "open('next')", 'window.location.href = "next";',
+    "location='next';return false;", "document.location.assign('next')", "window.location.replace('next')",
+    "window.open('next', '_blank', 'noopener')",
+  ]) assert.equal(resolveLink({ base, script }), 'https://example.org/folder/next');
+  assert.equal(resolveLink({ base, href: '#details', script: null }), base + '#details');
+  assert.equal(resolveLink({ base, href: '../page?a=1', script: null }), 'https://example.org/page?a=1');
+});
+
+test('computed, mixed and ambiguous JavaScript destinations fail closed', () => {
+  for (const script of [
+    "open('next' + code)", "location.href = url", "window.open('a','named')", "open('a');open('b')",
+    "location='a';navigator.clipboard.writeText('x')", "location='a\\nb'", "location='a\nb'",
+    'javascript:void(0)', "if(ok) location='a'", "history.pushState(null,'','/a')", "open('')", "open('a') //",
+  ]) assert.equal(resolveLink({ base, script }), undefined);
+  assert.equal(resolveLink({ base, href: 'other', script: "open('next')" }), undefined);
+});
+
+test('JavaScript routes do not widen the origin or grant special schemes', () => {
+  for (const url of ['//evil.example/', 'https://user@example.org', 'data:text/html,test',
+    'javascript:alert(1)', 'https://example.org:9000/', 'http://example.org/']) {
+    const href = resolveLink({ base, script: "window.open('" + url + "')" });
+    assert(!withinOrigin(href, 'https://example.org'));
+  }
 });
 
 test('the shipped tab action has a stable ID, matching native host and no persistent site access', () => {

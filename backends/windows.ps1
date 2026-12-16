@@ -721,7 +721,20 @@ function Invoke-Dispatch {
                     catch [System.Threading.AbandonedMutexException] { $locked = $true }
                     if (-not $locked) { throw 'another indicator startup is still in progress' }
                     Assert-ClientOwnership
-                    if ($mode -eq 'stop') { Set-Content -Path $stopFile -Value ([DateTime]::Now.ToString('O')) }
+                    if ($mode -eq 'stop') {
+                        $request = if ($env:OPENCODE_CU_OWNER) { 'owner ' + $env:OPENCODE_CU_OWNER } else { 'stop' }
+                        for ($attempt = 0; $attempt -lt 12; $attempt++) {
+                            if ([OpenCodeCu.StateFiles]::StopRequested()) { break }
+                            try {
+                                [IO.File]::WriteAllText($stopFile, $request)
+                                break
+                            } catch [System.IO.IOException] {
+                                if ($attempt -eq 11) { throw }
+                                Start-Sleep -Milliseconds 20
+                                Assert-ClientOwnership
+                            }
+                        }
+                    }
                     Clear-Indicator
                     if ($mode -eq 'restore-cursor') { [OpenCodeCu.SystemCursors]::Restore() }
                     if ($mode -eq 'stop') { Write-Output 'STOPPED' } else { Write-Output 'CURSOR_RESTORED' }

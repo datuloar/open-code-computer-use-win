@@ -116,7 +116,7 @@ function controlCli(action, args) {
 export const TOOLS = [
   {
     name: 'background',
-    description: 'Bind inactive pid. Use edge/chrome with url or edge_tab/chrome_tab with shared origin as url. Follow a same-origin link via follow + target + ref. Use new refs. Stop when done.',
+    description: 'Bind inactive pid. Use edge/chrome with url or edge_tab/chrome_tab with shared origin as url. Same-origin links (JS, _blank) use follow + target + ref in this tab. Use new refs. Stop.',
     inputSchema: schema({
       action: { type: 'string', enum: backgroundActions }, ...target, target: { type: 'string' },
         url: { type: 'string', maxLength: 4096 },

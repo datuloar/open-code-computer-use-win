@@ -47,16 +47,23 @@ const http = createServer((request, response) => {
     return response.end('<!doctype html><title>Signed in</title><input aria-label="Note" value="Draft">' +
       '<input type="password" aria-label="Secret" value="private-test"><input autocomplete="one-time-code" aria-label="Code" value="000000">' +
       '<button onclick="this.textContent=&quot;Wrong&quot;">Copy</button><button onclick="this.textContent=&quot;Done&quot;">Check</button>' +
-      '<a href="https://example.org/">External</a><a href="/detail" target="_blank">Popup</a>' +
+      '<a href="https://example.org/" target="_blank">External</a><a href="/detail" target="other">Popup</a>' +
+      '<a href="javascript:window.open(&quot;//example.org/&quot;)">Offsite</a>' +
+      '<a href="javascript:window.open(destination)">Computed</a>' +
+      '<a href="#" onclick="window.mixedRan=true;window.open(&quot;/detail&quot;)">Mixed</a>' +
+      '<button type="button" id="route" onclick="location.assign(&quot;/route&quot;)">Route</button>' +
+      '<a role="link" data-href="/route">In app</a>' +
+      '<script>navigation.addEventListener("navigate",e=>{if(new URL(e.destination.url).pathname==="/route")' +
+      'e.intercept({handler:async()=>{document.title="Routed";window.routed=true}})})</script>' +
       '<a href="/detail" download>File</a><a href="mailto:test@example.org">Mail</a>' +
       '<a href="detail" id="changed">Changed</a><a href="#section">Jump</a>' +
-      '<h2 id="section">Section</h2><a href="/detail?sample=1" onclick="return false">Details</a>');
+      '<h2 id="section">Section</h2><button type="button" onclick="window.location.href=&quot;/detail?sample=1&quot;">Details</button>');
   }
   if (request.url === '/detail?sample=1' && request.headers.cookie === 'trial=' + session) {
     arrivals++;
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return response.end('<!doctype html><title>Details</title><input aria-label="Note" value="New">' +
-      '<a href="/final">Final</a><img src="/waiting-image" width="1" height="1">');
+      '<a href="/final" target="_blank">Final</a><img src="/waiting-image" width="1" height="1">');
   }
   if (request.url === '/waiting-image') {
     imageRequest = response;
@@ -174,6 +181,8 @@ try {
   assert(updated.includes('Done'));
   await stillHidden(account);
   for (const [pattern, error] of [[/Hyperlink "External"/, /shared origin/], [/Hyperlink "Mail"/, /shared origin/],
+    [/Hyperlink "Offsite"/, /shared origin/], [/Hyperlink "Mixed"/, /without running/],
+    [/Hyperlink "Computed"/, /without running/],
     [/Hyperlink "Popup"/, /popups/], [/Hyperlink "File"/, /downloads/]]) {
     await bg('follow', { ref: ref(pattern, updated) }, error);
   }
@@ -181,15 +190,25 @@ try {
   await account.read('document.getElementById("changed").href="/final"');
   await bg('follow', { ref: changed }, /stale/);
   await bg('follow', { ref: note }, /visible hyperlink/);
+  const route = ref(/Hyperlink "Route"/, updated);
+  await bg('invoke', { ref: route }, /use follow/);
+  await account.read('document.getElementById("route").setAttribute("onclick","location.href=\u0027/final\u0027")');
+  await bg('follow', { ref: route }, /stale/);
+  assert(await account.read('!window.mixedRan && !window.routed'));
   assert.equal(arrivals, 0);
   await stillHidden(account);
-  pass('refuse external, special, popup, download, changed and non-link refs without opening tabs');
+  pass('refuse computed, mixed, changed, external, named, download and non-link routes without opening tabs');
   const section = await follow(/Hyperlink "Jump"/, updated);
   assert(await account.read('location.hash==="#section"'));
   await bg('inspect', { ref: note }, /stale/);
   await stillHidden(account);
   pass('follow a fragment and invalidate old refs without switching tabs');
-  const details = await follow(/Hyperlink "Details"/, section);
+  const routed = await follow(/Hyperlink "In app"/, section);
+  assert(routed.includes('TREE Routed') && await account.read('window.routed && location.pathname==="/route"'));
+  await bg('inspect', { ref: ref(/Hyperlink "Details"/, section) }, /stale/);
+  await stillHidden(account);
+  pass('follow a browser Navigation API route and invalidate refs in the retained document');
+  const details = await follow(/Hyperlink "Details"/, routed);
   assert(details.includes('TREE Details') && !details.includes('sample=1'));
   await until(() => !!imageRequest, 'slow image request');
   assert(await account.read('document.readyState==="interactive"'));
@@ -206,7 +225,7 @@ try {
   assert.equal((await inspect(ref(/Edit "Note"/, finalPage))).value, 'Last');
   assert.equal(arrivals, 2);
   await stillHidden(account);
-  pass('follow two authenticated documents on one grant and edit while an image is pending');
+  pass('follow an inline location and a _blank link on one authenticated grant while an image is pending');
   await activate(account.targetId);
   await until(() => !indicatorIsUp() && !indicatorMode(), 'automatic stop');
   await bg('append', { ref: note, value: 'forbidden' }, /unknown browser session|ended/);
@@ -257,6 +276,16 @@ try {
     await until(async () => await fixture.badge() === '', 'toolbar stop');
     await stillHidden(selenium);
     pass('selenium.dev edit, verify, restore and follow Return to index without submitting the form');
+    const clicks = await share('https://www.selenium.dev/selenium/web/clicks.html');
+    const routes = await start(clicks);
+    const xhtml = await routes.follow(/Hyperlink "I open a window with javascript"/);
+    assert(xhtml.includes('TREE XHTML Test Page') && await clicks.read('location.pathname.endsWith("/xhtmlTest.html")'));
+    await stillHidden(clicks);
+    const frames = await routes.follow(/Hyperlink "Create a new anonymous window"/, xhtml);
+    assert(frames.includes('TREE This page has iframes') && await clicks.read('location.pathname.endsWith("/iframes.html")'));
+    await stillHidden(clicks);
+    await stop();
+    pass('selenium.dev follow javascript:window.open then target=_blank on one grant in the original tab');
     const site = await share('https://the-internet.herokuapp.com/');
     const check = await start(site);
     const boxes = await check.follow(/Hyperlink "Checkboxes"/);
@@ -272,6 +301,13 @@ try {
     await stop();
     await stillHidden(site);
     pass('the-internet.herokuapp.com follow Checkboxes, toggle, verify and restore without activation');
+    const windows = await share('https://the-internet.herokuapp.com/windows');
+    const links = await start(windows);
+    const result = await links.follow(/Hyperlink "Click Here"/);
+    assert(result.includes('TREE New Window') && await windows.read('location.pathname==="/windows/new"'));
+    await stillHidden(windows);
+    await stop();
+    pass('the-internet.herokuapp.com open New Window in the shared tab without creating another tab');
     const books = await share('https://books.toscrape.com/');
     const catalog = await start(books);
     const travel = await catalog.follow(/Hyperlink "Travel"/);

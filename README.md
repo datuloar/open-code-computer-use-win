@@ -12,7 +12,7 @@ or [open an isolated browser](#browse-without-taking-the-desktop).
 
 [Download the latest release](https://github.com/datuloar/open-code-computer-use-win/releases/latest) ·
 [Russian guide](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/README.ru.md) ·
-[Agent setup](docs/AGENT_SETUP.md) · [MCP examples](docs/BACKGROUND.md) · [llms.txt](llms.txt)
+[Agent setup](docs/AGENT_SETUP.md) · [Diagnostics](docs/INSTALL.md#confirm-the-connection) · [MCP examples](docs/BACKGROUND.md) · [llms.txt](llms.txt)
 
 > **Try this in OpenCode**
 > In the inactive Draft editor, append “Reviewed” to the Notes field. Keep my current
@@ -46,12 +46,20 @@ Run the installer from that folder. This example keeps the mouse and keyboard av
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -Mode BackgroundOnly
+node src/doctor.js
 opencode mcp list
 opencode debug skill
 ```
 
-Restart OpenCode. Look for the connected `computer` server and the `opencode-computer-use` skill.
-Ask it to **list windows without clicking or typing**. The plugin loads instructions automatically.
+Restart OpenCode. Look for the connected `computer` server. The installer provides two skills.
+
+| What you need | Skill | Example request |
+|---|---|---|
+| Verify or repair your setup | [opencode-computer-use-setup](opencode/skills/opencode-computer-use-setup/SKILL.md) | Check the computer server and Edge tab support. Report missing steps without changing settings. |
+| Work in an app | [opencode-computer-use](opencode/SKILL.md) | List windows without clicking or typing. |
+
+For signed-in tabs run `node src/doctor.js --tabs` from this folder. It checks the optional
+Windows host registration. [Browser activation](#use-a-signed-in-tab) is a separate step.
 
 The installer backs up changes, preserves your model and other MCP servers, and uses the files
 in this folder. Rerun it with `-Mode Both` to enable foreground tools. Omitting `-Mode` preserves
@@ -63,8 +71,8 @@ an existing choice. See [update, removal and troubleshooting](docs/INSTALL.md).
 ```text
 Install https://github.com/datuloar/open-code-computer-use-win on Windows for OpenCode.
 Read AGENTS.md and docs/AGENT_SETUP.md. Use a permanent folder and -Mode BackgroundOnly.
-Preserve my model, providers and other MCP servers. Check the computer connection and
-opencode-computer-use skill. Verify with a window list only. Do not send desktop input.
+Preserve my model, providers and other MCP servers. Run node src/doctor.js and check the
+computer connection and both skills. Verify with a window list only. Do not send desktop input.
 ```
 
 For other MCP clients, use `node` with the absolute path to `opencode/mcp.js` over stdio.
@@ -94,8 +102,10 @@ stays in Chrome or Edge. It works in both installer modes.
 > In my shared Chrome tab on https://books.toscrape.com, follow Travel, then open
 > It's Only the Himalayas. Read the heading, verify it and stop.
 
-OpenCode can follow several links in the same tab on one grant. The scheme, hostname
-and port must stay the same. The agent gets fresh control refs after each transition.
+OpenCode can follow several links on one grant. Links marked `target="_blank"` and supported
+JavaScript links **replace the page in the shared tab**. There is no new tab to activate.
+Save unfinished work first. The scheme, hostname and port must stay the same. If the
+destination requires running a custom handler, OpenCode stops. [Examples and limits](docs/BACKGROUND.md#follow-links-without-sharing-again)
 If you updated the extension, click **Reload** on its browser card before trying this.
 
 Return to the shared tab or click the extension again to stop. The last page stays open.

@@ -37,7 +37,7 @@ const server = createServer(async (request, response) => {
     if (browser && request.method === 'GET') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       response.end(shared && request.url === '/check'
-        ? '<!doctype html><title>Local start</title><a href="/detail">Details</a>'
+        ? '<!doctype html><title>Local start</title><a target="_blank" href="javascript:window.open(&quot;/detail&quot;,&quot;_blank&quot;)">Details</a>'
         : '<!doctype html><title>Local check</title><input aria-label="Local note" value="Draft">');
       return;
     }
@@ -72,6 +72,7 @@ const server = createServer(async (request, response) => {
       }
       guidance.skillDiscovery ||= input.tools.some((tool) => tool.function?.name === 'skill')
         && system.includes('Inspect and operate Windows apps, browser UI');
+      guidance.setupSkill ||= system.includes('opencode-computer-use-setup') && system.includes('Install, update or troubleshoot');
       if (step === 3 && (browser || !restricted)) {
         owner = indicatorOwner();
         assert.match(owner, /^opencode:/);

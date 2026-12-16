@@ -1,6 +1,6 @@
 # OpenCode Validation
 
-Version 1.5.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
+Version 1.6.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
 `OPENCODE_CU_*` settings and its own Windows state and backend protocol.
 The OpenCode theme is the default for every entry point.
 
@@ -25,6 +25,43 @@ authorized provider usage and a visible fixture window.
 
 Physical ESC, elevated input, secure desktop and additional monitors are separate checks.
 Source comparisons do not establish task win rates against other products.
+
+## Version 1.6.0 on December 16, 2026
+
+The Windows contract check and 105 tests passed. The catalog contains 18 MCP tools in
+6,974 UTF-8 bytes. The smoke tests used OpenCode 1.18.25 and a local model fixture.
+The [shared tab test commands](#shared-tab-tests) exercise the installed browsers
+headless in disposable profiles, one browser at a time.
+
+| Browser | Checks passed | Windows samples | Foreground changes | Clipboard changes |
+|---|---:|---:|---:|---:|
+| [Chrome 159.0.8154.59](https://github.com/datuloar/open-code-computer-use-win/blob/v1.6.0/docs/benchmarks/2026-12-16-v1.6.0-chrome.json) | 18 | 4,003 | 0 | 0 |
+| [Edge 159.0.4402.55](https://github.com/datuloar/open-code-computer-use-win/blob/v1.6.0/docs/benchmarks/2026-12-16-v1.6.0-edge.json) | 18 | 4,138 | 0 | 0 |
+
+An [earlier Chrome run](https://github.com/datuloar/open-code-computer-use-win/blob/v1.6.0/docs/benchmarks/2026-12-16-v1.6.0-chrome-interrupted.json)
+failed the focus check. It recorded one Windows foreground change in 4,158 samples. Its
+browser checks found no new or activated tab during the link actions. The monitor could
+not attribute the window change to a process. A [second run](https://github.com/datuloar/open-code-computer-use-win/blob/v1.6.0/docs/benchmarks/2026-12-16-v1.6.0-chrome-interrupted-2.json)
+and a [third run](https://github.com/datuloar/open-code-computer-use-win/blob/v1.6.0/docs/benchmarks/2026-12-16-v1.6.0-chrome-interrupted-3.json)
+each recorded five switches, in 4,108 and 4,129 samples respectively. An independent
+observer classified every recipient on those two runs as a process that predated the test.
+The cause remains unknown. All three runs recorded zero clipboard changes. The final
+Chrome check used both monitors while the user kept a single window active. Polling
+can miss brief changes. No personal profiles or clipboard contents were read.
+
+- [Selenium clicks](https://www.selenium.dev/selenium/web/clicks.html) opened the XHTML test
+  page through `javascript:window.open` and then the iframe example through `target="_blank"`.
+  Both transitions used the original tab and the same grant.
+- [The Internet](https://the-internet.herokuapp.com/windows) opened “New Window” in the shared
+  tab. The checkbox, Selenium form and [book catalog](https://books.toscrape.com/) checks
+  also passed.
+- A local test account exercised an inline location assignment, an intercepted Navigation API
+  route, stale references and a stalled image. Computed and mixed scripts were refused.
+  A separate regression test holds the owner's stop file open while the backend stops.
+- OpenCode found both skills in [Both](https://github.com/datuloar/open-code-computer-use-win/blob/v1.6.0/docs/benchmarks/2026-12-16-v1.6.0-smoke.json)
+  and [BackgroundOnly](https://github.com/datuloar/open-code-computer-use-win/blob/v1.6.0/docs/benchmarks/2026-12-16-v1.6.0-smoke-background.json).
+  Each run followed a JavaScript link in Edge, edited and verified a field, then stopped.
+  Setup tests covered read-only diagnosis, distinct backups, rollback and preserving edited files on removal.
 
 ## Version 1.5.0 on December 16, 2026
 

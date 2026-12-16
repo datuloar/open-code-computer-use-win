@@ -2,13 +2,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { COMMANDS } from './commands.js';
 import { readField, readFrontmatter } from './frontmatter.js';
-import { SKILL_NAME } from './opencode.js';
+import { SKILL_NAME, SETUP_SKILL } from './opencode.js';
 import OpenCodeComputerUse from '../opencode/plugin.js';
 
 const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PUBLISHED = ['src', 'backends', 'bin', 'opencode', 'install-opencode.ps1', 'install-tabs.ps1'];
 const REQUIRED = ['opencode/plugin.js', 'opencode/mcp.js', 'opencode/SKILL.md', 'opencode/INSTRUCTIONS.md',
-  'opencode/BACKGROUND.md', 'src/background.js',
+  'opencode/BACKGROUND.md', 'src/background.js', 'src/doctor.js', 'opencode/skills/opencode-computer-use-setup/SKILL.md',
   'src/extension/tab-policy.js',
   'src/browser-session.js', 'src/chromium-pipe.js', 'src/extension/web-controls.js',
   'src/extension/manifest.json', 'src/extension/worker.js', 'src/tab-host.js', 'src/tab-session.js', 'src/tab-protocol.js', 'install-tabs.ps1', 'bin/opencode-cu-tab.cmd',
@@ -34,13 +34,13 @@ export function checkContract(root) {
   if (Object.keys(manifest.dependencies || {}).length || Object.keys(manifest.peerDependencies || {}).length)
     problems.push('the OpenCode distribution must not require runtime or peer dependencies');
   if (typeof OpenCodeComputerUse !== 'function') problems.push('the native OpenCode entry must export a plugin function');
-  const skill = 'opencode/SKILL.md';
-  if (existsSync(join(root, skill))) {
+  for (const [skill, expected] of [['opencode/SKILL.md', SKILL_NAME], [`opencode/skills/${SETUP_SKILL}/SKILL.md`, SETUP_SKILL]]) {
+    if (!existsSync(join(root, skill))) continue;
     const frontmatter = readFrontmatter(read(skill));
     if (!frontmatter) problems.push('OpenCode skill has no YAML frontmatter block');
     const name = frontmatter && readField(frontmatter, 'name');
     const description = frontmatter && readField(frontmatter, 'description');
-    if (name?.value !== SKILL_NAME) problems.push(`OpenCode skill must declare name: ${SKILL_NAME}`);
+    if (name?.value !== expected) problems.push(`OpenCode skill must declare name: ${expected}`);
     if (!description?.value) problems.push('OpenCode skill frontmatter has no description');
     else if (description.style === 'plain' && description.value.includes(': '))
       problems.push('OpenCode skill description is a plain YAML scalar containing ": "');

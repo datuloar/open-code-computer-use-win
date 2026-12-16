@@ -4,13 +4,15 @@
 
 ## Installation
 
+- [Setup skill](https://github.com/datuloar/open-code-computer-use-win/blob/main/opencode/skills/opencode-computer-use-setup/SKILL.md) for installation, updates and troubleshooting. Run node src/doctor.js with --tabs for signed-in tab support. Verify live MCP connection and browser approval separately.
+
 - [Setup for agents](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/AGENT_SETUP.md): install from a permanent checkout or extracted ZIP, preserve providers and verify discovery.
 - [Releases and checksums](https://github.com/datuloar/open-code-computer-use-win/releases/latest): use the versioned opencode-computer-use ZIP.
 - [Install, update and remove](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/INSTALL.md): use install-opencode.ps1 with -Mode BackgroundOnly for the restricted MCP surface or -Mode Both for all tools.
 
 ## Runtime
 
-- [Same-origin links in shared tabs](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#follow-links-without-sharing-again) use computer_background with action follow, target and a hyperlink ref. Keep target on FOLLOWED and discard the old refs. Stop on a redirect, timeout or revocation.
+- [Same-origin links in shared tabs](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#follow-links-without-sharing-again) use computer_background with action follow, target and a hyperlink ref. Literal JavaScript routes and _blank links replace the shared page. Keep target on FOLLOWED and discard the old refs. Stop on a redirect, timeout or revocation. Never execute page code.
 
 - [Signed-in Chrome and Edge tabs](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#share-a-signed-in-tab) require install-tabs.ps1 and an explicit extension click. After the user switches tabs, call computer_background with action chrome_tab or edge_tab and the HTTPS origin as url. Use full refs. Never collect cookies, credentials or private document URLs. Stop leaves the tab open.
 

@@ -1,7 +1,8 @@
 # Set Up OpenCode Computer Use as an Agent
 
 Use these steps when the user asks you to install this repository into OpenCode. This is setup
-guidance; the runtime desktop workflow is in [opencode/SKILL.md](../opencode/SKILL.md).
+guidance. See the [setup skill](../opencode/skills/opencode-computer-use-setup/SKILL.md)
+for diagnosis and [runtime skill](../opencode/SKILL.md) for desktop operation.
 
 ## Installation procedure
 
@@ -17,9 +18,13 @@ guidance; the runtime desktop workflow is in [opencode/SKILL.md](../opencode/SKI
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -Mode BackgroundOnly
 ```
 
-5. Ask the user to restart OpenCode when the running instance cannot reload its configuration.
+5. Run `node src/doctor.js`. Add `--tabs` when shared tabs are installed. For other config
+   locations use `--config-dir <folder> --config <file>`. A different server may point at
+   another checkout. Locate the active copy before making changes.
+   Ask the user to restart OpenCode when the running instance cannot reload its configuration.
    Then run `opencode mcp list` and `opencode debug skill`.
-6. Confirm `computer` is connected and `opencode-computer-use` is discoverable. In a new OpenCode
+6. Confirm `computer` is connected and both `opencode-computer-use` and
+   `opencode-computer-use-setup` are discoverable. In a new OpenCode
    session, call `computer_windows`. Report success only when the actual tool returned windows.
    In BackgroundOnly, confirm the computer tools are windows, background and indicator (stop).
    See [the background workflow](BACKGROUND.md) before operating an inactive app.
@@ -38,7 +43,8 @@ Ask the user to click the extension on the chosen page and switch tabs. When the
 ON, use `computer_background` with `chrome_tab` or `edge_tab` and only the site origin as
 `url`. Use `follow` with the full hyperlink ref and target to move to a page on that exact
 origin. Continue with the new tree. Stop on failure. [Examples](BACKGROUND.md#follow-links-without-sharing-again)
-After upgrading from 1.4.0, ask the user to reload the extension in each browser.
+Links marked _blank and supported JavaScript destinations replace the shared page. Save
+drafts first. After updating, ask the user to reload the extension in each browser.
 The host registration alone cannot refresh an already running extension.
 
 Use `-ConfigDir` and `-ConfigPath` when the user has a custom configuration. Do not overwrite the
@@ -84,7 +90,7 @@ MCP servers. Use the same installer with `-Uninstall` for removal.
 Install https://github.com/datuloar/open-code-computer-use-win for OpenCode on Windows.
 Read AGENTS.md and docs/AGENT_SETUP.md. Keep the repository in a permanent folder. Use
 install-opencode.ps1 -Mode BackgroundOnly. Preserve my models, providers and other MCP servers.
-Verify the contract, unit tests, computer MCP connection and opencode-computer-use skill.
+Run node src/doctor.js. Verify the contract, unit tests, computer MCP connection and both skills.
 Use only window observation for the first check; do not click or type in my applications.
 Tell me whether I must restart OpenCode and where the configuration backup is stored.
 ```

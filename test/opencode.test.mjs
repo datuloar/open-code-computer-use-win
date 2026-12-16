@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { configureOpenCode, createOpenCodeHooks, pluginUrl, instructionsPath } from '../src/opencode.js';
 import { installOpenCode, parseConfig } from '../src/install-opencode.js';
+import { diagnose } from '../src/doctor.js';
 import { TOOLS } from '../src/mcp.js';
 import FixtureGuard from './opencode-fixture-guard.js';
 
@@ -222,6 +223,50 @@ test('installation is idempotent, backed up and removable without touching unrel
   assert.deepEqual(config.plugin, original.plugin);
   assert.deepEqual(config.provider, original.provider);
   assert.ok(!existsSync(installed.skill));
+  assert.ok(!existsSync(installed.setupSkill));
+});
+
+test('setup diagnostics are read-only and distinguish missing, configured, disabled and conflicting servers', () => {
+  const configDir = fixture();
+  const configPath = join(configDir, 'custom.jsonc');
+  const options = { configDir, configPath };
+  assert.equal(diagnose(options).server, 'missing');
+  assert(!existsSync(configPath));
+  const installed = installOpenCode({ ...options, mode: 'BackgroundOnly', announceSeconds: 8 });
+  const report = diagnose(options);
+  assert.equal(report.mode, 'BackgroundOnly');
+  assert.equal(report.countdown, 8);
+  assert.equal(report.server, 'configured');
+  assert(report.plugin && report.runtimeSkill && report.setupSkill);
+  assert.equal(report.nativeHost, 'unchecked');
+  assert.equal(report.browserApproval, 'unchecked');
+  assert.equal(report.liveConnection, 'unchecked');
+  const config = parseConfig(readFileSync(installed.config, 'utf8'));
+  config.mcp.computer.enabled = false;
+  writeFileSync(configPath, JSON.stringify(config));
+  assert.equal(diagnose(options).server, 'disabled');
+  for (const [status, text] of [['invalid', '{ secret-fixture'], ['different', '{"mcp":{"computer":{"url":"secret-fixture"}}}']]) {
+    writeFileSync(configPath, text);
+    const result = diagnose(options);
+    assert.equal(result.server, status);
+    assert(!JSON.stringify(result).includes('secret-fixture'));
+    assert.equal(readFileSync(configPath, 'utf8'), text);
+  }
+});
+
+test('two skills have distinct backups and uninstall keeps a customized setup skill', () => {
+  const configDir = fixture();
+  const installed = installOpenCode({ configDir });
+  writeFileSync(installed.skill, 'runtime edits');
+  writeFileSync(installed.setupSkill, 'setup edits');
+  assert.equal(diagnose({ configDir }).setupSkill, false);
+  const { backups } = installOpenCode({ configDir });
+  assert.equal(readFileSync(join(backups, 'SKILL.md'), 'utf8'), 'runtime edits');
+  assert.equal(readFileSync(join(backups, 'SETUP-SKILL.md'), 'utf8'), 'setup edits');
+  writeFileSync(installed.setupSkill, 'keep');
+  installOpenCode({ configDir, uninstall: true });
+  assert.equal(readFileSync(installed.setupSkill, 'utf8'), 'keep');
+  assert(!existsSync(installed.skill));
 });
 
 test('invalid or conflicting OpenCode configuration is left byte-for-byte intact', () => {
@@ -247,6 +292,7 @@ test('an installation write failure rolls back the skill and keeps the original 
   } }), /simulated disk failure/);
   assert.equal(readFileSync(path, 'utf8'), original);
   assert.ok(!existsSync(join(configDir, 'skills', 'opencode-computer-use', 'SKILL.md')));
+  assert.ok(!existsSync(join(configDir, 'skills', 'opencode-computer-use-setup', 'SKILL.md')));
 });
 
 test('the default model changes only when the user explicitly selects one', () => {

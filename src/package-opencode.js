@@ -7,7 +7,8 @@ import { COMMANDS } from './commands.js';
 const sourceRoot = fileURLToPath(new URL('..', import.meta.url));
 const directories = ['src', 'backends', 'bin', 'test', 'packaging'];
 const rootFiles = ['LICENSE', 'llms.txt', 'install-opencode.ps1', 'install-vision.ps1', 'package-opencode.ps1'];
-const adapterFiles = ['plugin.js', 'mcp.js', 'SKILL.md', 'INSTRUCTIONS.md', 'BACKGROUND.md', 'DESIGN.md'];
+const adapterFiles = ['plugin.js', 'mcp.js', 'SKILL.md', 'INSTRUCTIONS.md', 'BACKGROUND.md', 'DESIGN.md',
+  'skills/opencode-computer-use-setup/SKILL.md'];
 const documents = {
   'README.opencode.md': 'README.md',
   'AGENTS.opencode.md': 'AGENTS.md',

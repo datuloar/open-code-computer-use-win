@@ -20,6 +20,7 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
 | `src/browser-session.js`, `src/chromium-pipe.js` | Isolated Chrome and Edge sessions and private pipe |
 | `src/extension/`, `src/tab-session.js`, `src/tab-host.js`, `src/tab-protocol.js` | User-shared tab, same-origin links, native messaging and document-bound controls |
 | `install-tabs.ps1`, `bin/opencode-cu-tab.cmd` | Per-user Chrome and Edge host registration and launcher |
+| `opencode/skills/opencode-computer-use-setup/SKILL.md`, `src/doctor.js` | Setup guidance and read-only installation checks |
 | `backends/windows.ps1` | Windows dispatch, indicator and elevated broker |
 | `backends/csharp/` | C# 5 input, UI Automation and indicator implementation |
 | `src/control-wait.js`, `backends/csharp/ControlState.cs` | Bounded observations and cancellable named-control waits |
@@ -84,6 +85,8 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
   address, target, visibility and exact origin before dispatch. Replace the document binding
   only after the expected page loads in the inactive tab. Discard old refs even on fragments.
   Leave redirects, unrelated navigation and interrupted loads revoked. Never replay a link.
+  Resolve literal routes locally. Never evaluate page code, open another tab or dispatch
+  an arbitrary click handler to resolve a JavaScript link.
 - Configuration changes preserve unrelated settings and create backups. Do not print or package
   user configs, credentials, machine paths, screenshots of user apps or optional vision weights.
 - The package builder copies only its allowlist, rejects symlinks, and refuses an existing output

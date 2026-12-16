@@ -78,10 +78,27 @@ dynamic content can still load. If a control appears later, refresh the tree bef
 Confirm the new heading and discard all prior refs, even for an in-page fragment. The selected
 tab stays hidden throughout. Stop the indicator when finished.
 
-Only direct HTML links that open in the same tab on the exact origin qualify. Another
-subdomain, scheme or port requires a separate grant. The extension resolves the observed
-link locally, checks it again and opens its address without running the link's click handler.
-Script-only links, popup targets and marked downloads are unavailable. A redirect to a different
+### JavaScript and new-tab links
+
+`follow` opens the destination **in the shared tab**, replacing its current page. It never
+grants access to a second tab. Save drafts before leaving. An ordinary link, an inline
+navigation button or an element with `role="link"` and `data-href` can appear as a Hyperlink.
+
+| Observed route | Result |
+|---|---|
+| `<a href="/detail" target="_blank">` | Opens the detail page here |
+| `javascript:window.open('/detail', '_blank')` | Extracts the destination locally and opens it here |
+| `onclick="location.href='/detail'"`, `location.assign` or `location.replace` | Uses the literal address as a normal navigation |
+| Browser Navigation API handles the requested URL | Rechecks the same hidden document and returns new refs |
+| Computed URL, extra script statements, named window or marked download | Refuses the request |
+
+Try [Selenium clicks](https://www.selenium.dev/selenium/web/clicks.html). Share the page,
+switch tabs and ask OpenCode to follow “I open a window with javascript”, then “Create a
+new anonymous window”. Verify “This is the heading” and stop. Both links use the same target.
+
+Another subdomain, scheme or port requires a separate grant. The extension checks the
+observed link again before navigating. It never evaluates link code or dispatches the
+click handler. A site may handle the navigation itself. A redirect to a different
 address, an unexpected page change or a timeout ends the session. The browser may still finish
 an outstanding request. Verify the page before trying again. Never pass a private link to the
 model to bypass a refusal.

@@ -44,7 +44,10 @@ and page visibility. A private Windows named pipe carries the requests. There is
 listener. A random name and an origin digest identify an empty, short-lived offer file.
 Granting a tab does not restrict unrelated programs running as the same Windows user.
 
-A grant allows direct link transitions within the same scheme, hostname and port.
+A grant allows link transitions within the same scheme, hostname and port.
+The extension resolves simple JavaScript link literals without evaluating code. New-tab
+links replace the shared page. Save drafts before leaving. The extension never opens a
+second tab for `follow`. The page can run its own scripts during navigation.
 `follow` accepts a control ref only. The extension validates the resolved destination
 against the observed link and the original origin. An expected load replaces the document
 binding and invalidates previous refs. A different final address ends the grant. Servers
