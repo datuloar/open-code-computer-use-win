@@ -52,6 +52,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package-opencode.ps1 -Repo
 
 The wrapper verifies the source and unit tests, creates a new clean repository under `dist`,
 checks its contract and unit tests, then writes a ZIP and SHA256 checksum file next to it.
+Edit the README and guides directly. The builder regenerates the CLI reference and links to
+the screenshots and animation on GitHub. Keep reports in `dist/`. The ZIP excludes media,
+benchmark results and release notes.
 It prints the exact output paths. Existing output folders are never overwritten.
 Use `-OutputDir <new folder>` to choose another output directory.
 

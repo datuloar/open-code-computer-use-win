@@ -37,20 +37,25 @@ test('GitHub export contains a complete portable English repository and passes t
   const inventory = JSON.parse(readFileSync(result.manifest, 'utf8')).files;
   assert.ok(inventory.some((file) => file.path === '.github/workflows/release.yml'));
   assert.ok(inventory.some((file) => file.path === 'test/opencode-fixture-guard.js'));
+  const guides = ['AGENT_SETUP', 'BACKGROUND', 'INSTALL', 'PUBLISHING', 'SAFETY', 'VALIDATION'];
+  assert.deepEqual(inventory.map(file => file.path).filter(path => path.startsWith('docs/')),
+    guides.map(name => `docs/${name}.md`));
+  assert.ok(!inventory.some(file => file.path.startsWith('packaging/') || /\.(gif|png|zip)$/i.test(file.path)));
   assert.ok(!inventory.some((file) => /(?:^|\/)(?:\.git|node_modules|backups)(?:\/|$)/.test(file.path)));
   for (const entry of inventory) {
     assert.ok(!isAbsolute(entry.path));
     if (!entry.path.endsWith('.md')) continue;
     const body = readFileSync(join(result.directory, entry.path), 'utf8');
     assert.doesNotMatch(body, /[\u0400-\u04ff]|[a-z]:\\Users\\[^\\]+/i);
-    if (entry.path.startsWith('packaging/')) continue;
     for (const match of body.matchAll(/\]\(([^)]+)\)/g)) {
       const link = match[1].split('#')[0];
       if (link && !/^[a-z]+:/i.test(link)) assert.ok(existsSync(resolve(result.directory, dirname(entry.path), link)), `${entry.path}: ${link}`);
     }
   }
-  assert.match(readFileSync(join(result.directory, 'README.md'), 'utf8'), /# OpenCode Computer Use/);
-  assert.doesNotMatch(readFileSync(join(result.directory, 'README.md'), 'utf8'), /\{\{CLI_REFERENCE\}\}/);
+  const readme = readFileSync(join(result.directory, 'README.md'), 'utf8');
+  assert.match(readme, /# OpenCode Computer Use/);
+  assert.match(readme, /\]\(https:\/\/github\.com\/[^)]+\/docs\/browser-paint\.gif\)/);
+  assert.match(readme, /^opencode-cu background <action>/m);
   assert.ok(!existsSync(join(result.directory, 'opencode.json')));
 });
 

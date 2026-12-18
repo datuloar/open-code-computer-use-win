@@ -1,5 +1,8 @@
 node_modules/
 dist/
+docs/benchmarks/
+*.tmp
+*.bak
 .env
 .env.*
 !.env.example

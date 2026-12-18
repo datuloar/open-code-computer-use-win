@@ -5,23 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { COMMANDS } from './commands.js';
 
 const sourceRoot = fileURLToPath(new URL('..', import.meta.url));
-const directories = ['src', 'backends', 'bin', 'test', 'packaging'];
-const rootFiles = ['LICENSE', 'llms.txt', 'install-opencode.ps1', 'install-vision.ps1', 'package-opencode.ps1'];
+const directories = ['src', 'backends', 'bin', 'test'];
+const rootFiles = ['LICENSE', 'llms.txt', 'install-opencode.ps1', 'install-vision.ps1', 'package-opencode.ps1',
+  'install-tabs.ps1', 'src/extension/manifest.json', '.gitattributes', '.gitignore',
+  '.github/workflows/ci.yml', '.github/workflows/release.yml'];
 const adapterFiles = ['plugin.js', 'mcp.js', 'SKILL.md', 'INSTRUCTIONS.md', 'BACKGROUND.md', 'DESIGN.md',
   'skills/opencode-computer-use-setup/SKILL.md'];
-const documents = {
-  'README.opencode.md': 'README.md',
-  'AGENTS.opencode.md': 'AGENTS.md',
-  'INSTALL.opencode.md': 'docs/INSTALL.md',
-  'AGENT_SETUP.opencode.md': 'docs/AGENT_SETUP.md',
-  'BACKGROUND.opencode.md': 'docs/BACKGROUND.md',
-  'SAFETY.opencode.md': 'docs/SAFETY.md',
-  'PUBLISHING.opencode.md': 'docs/PUBLISHING.md',
-  'VALIDATION.opencode.md': 'docs/VALIDATION.md',
-  'adapter-README.opencode.md': 'opencode/README.md',
-  'ci.opencode.yml': '.github/workflows/ci.yml',
-  'release.opencode.yml': '.github/workflows/release.yml',
-};
+const documents = ['README.md', 'AGENTS.md', 'opencode/README.md', 'docs/INSTALL.md', 'docs/AGENT_SETUP.md',
+  'docs/BACKGROUND.md', 'docs/SAFETY.md', 'docs/PUBLISHING.md', 'docs/VALIDATION.md'];
 const manifestName = 'PACKAGE-MANIFEST.json';
 const checksum = (data) => createHash('sha256').update(data).digest('hex');
 
@@ -65,7 +56,7 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
   if (!/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i.test(manifest.version)) throw new Error('package version must be a safe semantic version');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const output = resolve(outputDir || join(root, 'dist', `opencode-${manifest.version}-${stamp}`));
-  if (inside(output, root) || directories.some((path) => inside(join(root, path), output)) || inside(join(root, 'opencode'), output))
+  if (inside(output, root) || [...directories, 'opencode', 'docs', 'packaging', '.github'].some((path) => inside(join(root, path), output)))
     throw new Error('output must not replace the source or sit inside a source directory');
   if (existsSync(output)) throw new Error('output directory already exists; choose a new path');
   const files = new Map();
@@ -73,35 +64,30 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
   for (const directory of directories) {
     const pattern = directory === 'src' ? /\.js$/
       : directory === 'backends' ? /\.(?:ps1|cs)$/ : directory === 'bin' ? /\.cmd$/
-        : directory === 'test' ? /\.(?:js|mjs|ps1)$/ : /\.(?:md|yml)$/;
+        : /\.(?:js|mjs|ps1)$/;
     walk(root, directory, (path, isDirectory) => isDirectory ? !/(?:^|\/)(?:node_modules|dist|\.git)$/.test(path) : pattern.test(path),
       (path) => add(path, sourceFile(root, path).toString('utf8').replaceAll('\r\n', '\n')));
   }
-  for (const path of [...rootFiles, 'install-tabs.ps1', 'src/extension/manifest.json'])
+  for (const path of rootFiles)
     add(path, sourceFile(root, path).toString('utf8').replaceAll('\r\n', '\n'));
   for (const file of adapterFiles) {
     const path = `opencode/${file}`;
     add(path, sourceFile(root, path).toString('utf8').replaceAll('\r\n', '\n'));
   }
-  add('docs/opencode-indicator.png', sourceFile(root, 'docs/opencode-indicator.png'));
-  add('docs/background-indicator.png', sourceFile(root, 'docs/background-indicator.png'));
-  add('docs/browser-agents.png', sourceFile(root, 'docs/browser-agents.png'));
-  add('docs/browser-previews.png', sourceFile(root, 'docs/browser-previews.png'));
-  add('docs/browser-work.png', sourceFile(root, 'docs/browser-work.png'));
-  add('docs/browser-paint.png', sourceFile(root, 'docs/browser-paint.png'));
-  const alternatives = 'docs/opencode-alternatives-2026-10-18.md';
-  add(alternatives, sourceFile(root, alternatives).toString('utf8').replaceAll('\r\n', '\n'));
-  for (const [source, target] of Object.entries(documents)) {
-    let body = sourceFile(root, `packaging/${source}`).toString('utf8').replaceAll('\r\n', '\n');
+  for (const target of documents) {
+    let body = sourceFile(root, target).toString('utf8').replaceAll('\r\n', '\n');
+    body = body.replace(/!\[([^\]]+)\]\((?:docs\/)?([\w.-]+\.(?:png|gif))\)/g,
+      '[$1](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/$2)');
     if (target === 'README.md') {
       const commands = COMMANDS.map((command) => `opencode-cu ${command.name}${command.args ? ` ${command.args}` : ''}`).join('\n');
-      body = body.replace('{{CLI_REFERENCE}}', `\`\`\`text\n${commands}\n\`\`\``);
+      const reference = /```text\nopencode-cu [\s\S]*?\n```/;
+      if (!reference.test(body)) throw new Error('README is missing the CLI reference');
+      body = body.replace(reference, () => `\`\`\`text\n${commands}\n\`\`\``);
     }
     add(target, body);
   }
   manifest.private = true;
   manifest.keywords = [...new Set([...(manifest.keywords || []), 'opencode', 'mcp'])];
-  manifest.files = [...new Set(manifest.files.filter((path) => path !== 'test/desktop-fixture.ps1').concat('test', 'packaging', 'package-opencode.ps1', 'AGENTS.md'))];
   if (repository) {
     manifest.repository = { type: 'git', url: `git+https://github.com/${repository}.git` };
     manifest.homepage = `https://github.com/${repository}#readme`;
@@ -112,8 +98,6 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
     delete manifest.bugs;
   }
   add('package.json', `${JSON.stringify(manifest, null, 2)}\n`);
-  add('.gitattributes', '* text=auto eol=lf\n*.png binary\n*.zip binary\n');
-  add('.gitignore', 'node_modules/\ndist/\n.env\n.env.*\n!.env.example\nopencode.json\nopencode.jsonc\n.opencode/\nbackups/\n*.log\n*.shot.png\n.shot.png\nshots/\n.playwright-mcp/\n');
   for (const [path, data] of files) {
     if (path.endsWith('.md') && /[\u0400-\u04ff]/u.test(data.toString('utf8')))
       throw new Error(`package documentation must be English: ${path}`);

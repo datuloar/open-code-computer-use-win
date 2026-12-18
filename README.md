@@ -14,11 +14,11 @@ or [open an isolated browser](#browse-without-taking-the-desktop).
 [Russian guide](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/README.ru.md) ·
 [Agent setup](docs/AGENT_SETUP.md) · [Diagnostics](docs/INSTALL.md#confirm-the-connection) · [MCP examples](docs/BACKGROUND.md) · [llms.txt](llms.txt)
 
-![Six parallel sessions on the OpenCode bar. Agent A clicks Save draft in Edge and agent B activates Run tests in Chrome.](docs/browser-work.png)
+![Two moving cursors labelled A in Edge and B in Chrome paint a sunset together on one canvas.](docs/browser-paint.gif)
 
-**Six browser sessions, one status bar.** The two previews from this local test sit
-side by side here. On your desktop they appear in opposite bottom corners.
-[See two agents draw together](#two-agents-on-one-canvas).
+**Two agents paint together.** This animation follows 24 recorded strokes from two
+scripted browser sessions. [Run the demo](#two-agents-on-one-canvas) ·
+[See six sessions on one bar](#run-independent-web-tasks-together)
 
 > **Try this in OpenCode**
 > In the inactive Draft editor, append “Reviewed” to the Notes field. Keep my current
@@ -144,6 +144,11 @@ Chromium windows bound by PID remain read-only. See [browser calls and limitatio
 
 ### Run independent web tasks together
 
+![Six sessions on the OpenCode bar. Agent A clicks Save draft in Edge and agent B activates Run tests in Chrome.](docs/browser-work.png)
+
+The two previews from this local test sit side by side here. On your desktop
+they appear in opposite bottom corners.
+
 One OpenCode server supports up to six isolated Chrome or Edge sessions. A single
 bar shows agent labels, countdowns and actions. Use `computer_background` with
 `{"action":"capacity","jobs":7}` before delegating seven independent jobs. Use
@@ -155,10 +160,9 @@ Physical ESC stops all of them. [Setup and examples](docs/BACKGROUND.md#parallel
 
 ### Two agents on one canvas
 
-![Replay at 22 of 24 strokes. Agent A in Edge and agent B in Chrome draw pines on opposite shores of a lake at sunset.](docs/browser-paint.png)
-
 Agent A paints the sky and mountains in Edge. Agent B adds the lake and sailboat in Chrome.
-The replay follows all 24 strokes from a scripted run, 12 per browser. Your Windows pointer stays free.
+Each browser draws 12 strokes. The canvas combines the two layers after each pair of strokes.
+Your Windows pointer stays free.
 
 Run `node test/paint-pair.mjs --watch --english` with Edge and Chrome installed,
 then open the local address printed in the terminal. [How the demo works](docs/BACKGROUND.md#try-the-shared-painting-fixture).
@@ -207,7 +211,7 @@ independent. Review [privacy, targeting and stop behavior](docs/SAFETY.md) befor
 
 - [Installation procedure](docs/AGENT_SETUP.md) and [runtime skill](opencode/SKILL.md)
 - [Repository map and contribution rules](AGENTS.md) and [agent index](llms.txt)
-- [Validation reports](docs/VALIDATION.md) and [release process](docs/PUBLISHING.md)
+- [Test guide](docs/VALIDATION.md) and [release process](docs/PUBLISHING.md)
 - [Report an issue](https://github.com/datuloar/open-code-computer-use-win/issues). Include the version and action. Remove private window titles, screenshots and secrets.
 
 ```powershell
