@@ -64,7 +64,21 @@ can finish during cancellation. Verify the page before considering a retry.
 
 ### Isolated browser sessions
 
+The native plugin reserves control before the indicator starts. Only isolated browsers
+may share it, with up to six sessions in one MCP process. Each launch requires both
+the owner's ready indicator and a completed countdown for the exact browser target.
+OpenCode assigns the session binding. A tool request cannot choose it. The internal
+`_cu` value may appear in local tool history. Do not copy it into a prompt or tool call.
+Bindings are revoked at cleanup. This prevents accidental cross-session input within
+the plugin. Other programs running as the same Windows user can access local state.
+The agents can still change the same remote resource, so assign independent tasks.
+Physical ESC applies to the whole group. Never attempt to resume one agent separately.
+
 The MCP actions `edge` and `chrome` start a local headless browser after the countdown.
+In OpenCode the default `Clicks` preview can display nearby page content on your screen.
+Use `-Preview Off` when sharing the screen or working with sensitive content. The local
+preview uses an in-memory pipe restricted to the Windows user. It never uses the desktop
+or a shared personal tab as an image source. A preview cannot confirm success.
 The server creates a temporary profile, uses a private pipe, denies clipboard permissions
 and downloads, and exposes a fixed set of browser actions. It accepts HTTP and HTTPS URLs.
 The page can contact other sites and perform actions on the user's behalf. Treat its text,

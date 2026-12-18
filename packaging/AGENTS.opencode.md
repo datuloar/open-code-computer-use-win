@@ -18,6 +18,8 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
 | `src/settings.js` | Countdown default and duration validation |
 | `src/backend.js`, `src/host.js` | Process transport, state files and warm backend |
 | `src/browser-session.js`, `src/chromium-pipe.js` | Isolated Chrome and Edge sessions and private pipe |
+| `src/browser-pool.js`, `src/control-lease.js`, `src/browser-capacity.js` | Session routing, isolation, resource keys and browser admission |
+| `src/browser-preview.js`, `backends/csharp/BrowserPanel.cs`, `TeamBar.cs`, `BrowserPreview.cs`, `PreviewChannel.cs` | Shared bar, independent countdowns and local click previews |
 | `src/extension/`, `src/tab-session.js`, `src/tab-host.js`, `src/tab-protocol.js` | User-shared tab, same-origin links, native messaging and document-bound controls |
 | `install-tabs.ps1`, `bin/opencode-cu-tab.cmd` | Per-user Chrome and Edge host registration and launcher |
 | `opencode/skills/opencode-computer-use-setup/SKILL.md`, `src/doctor.js` | Setup guidance and read-only installation checks |
@@ -75,6 +77,8 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
 - For native background sessions, refuse known focus and clipboard actions before dispatch.
   Keep Chromium PID bindings read-only. Do not retry with global input or restore clipboard data.
 - Isolated browser sessions use a fresh temporary profile and private pipes after countdown readiness.
+  Only these sessions may share the indicator. Keep the capacity checks, private targets,
+  per-session stop and global physical ESC. Reserve exclusive modes before starting control.
   Keep clipboard access and downloads denied. Never attach to a personal profile or pass
   arbitrary scripts to the browser. Clean up the owned session on stop or cancellation.
 - A user-shared tab uses only the explicit extension action, activeTab, native messaging and
@@ -101,6 +105,10 @@ Run `node test/background-desktop.mjs` for two covered windows. Run
 `node test/browser-desktop.mjs edge` and `node test/browser-desktop.mjs chrome` separately
 with installed browsers. Use `node test/opencode-smoke.mjs --background-only --browser`
 for an isolated web task through OpenCode. These tests need exclusive use of the indicator.
+Run `node test/parallel-browser.mjs` and `node test/opencode-parallel.mjs` separately
+for two isolated browsers and two real OpenCode sessions with a local model fixture.
+Run `node test/browser-scale.mjs` and `node test/paint-pair.mjs` separately to test capacity
+and synchronized drawing. Never preview a personal tab or fall back to a desktop capture.
 
 For shared tabs, register the local test checkout with `install-tabs.ps1`. Run
 `node test/tab-desktop.mjs chrome` and `node test/tab-desktop.mjs edge` in separate runs.

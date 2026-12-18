@@ -117,6 +117,10 @@ $sources = @(
     'FrameRenderer',
     'EdgeGlow',
     'PointerRenderer',
+    'PreviewChannel',
+    'BrowserPreview',
+    'BrowserPanel',
+    'TeamBar',
     'Indicator',
     'SystemCursors',
     'UiTree',
@@ -423,7 +427,11 @@ function Invoke-Dispatch {
     switch ($Command) {
         'browser-ready' {
             if ((Arg 0) -cnotmatch '^(edge|chrome)(_tab)?:[0-9a-f]{32}$') { throw 'invalid browser target' }
-            [OpenCodeCu.StateFiles]::RequireInput((Arg 0))
+            if ($script:operands.Count -eq 1) {
+                [OpenCodeCu.StateFiles]::RequireInput((Arg 0))
+            } elseif ($script:operands.Count -eq 3 -and $env:OPENCODE_CU_ROUTED -eq '1' -and (Arg 0) -cmatch '^(edge|chrome):[0-9a-f]{32}$') {
+                [OpenCodeCu.BrowserPanel]::Require((Arg 1), (Arg 2), (Arg 0))
+            } else { throw 'invalid browser binding' }
             Write-Output 'READY'
         }
         { $_ -in @('background', 'background-check') } {
@@ -684,7 +692,8 @@ function Invoke-Dispatch {
                 if ($Quiet) { $arguments += '-Quiet' }
                 if ($HideCursor) { $arguments += '-HideCursor' }
                 if ($BackgroundTarget) {
-                    if ($BackgroundTarget -cnotmatch '^(-?\d+:\d+:\d+|(edge|chrome)(_tab)?:[0-9a-f]{32})$') { throw 'invalid background target' }
+                    $team = $env:OPENCODE_CU_ROUTED -eq '1' -and $env:OPENCODE_CU_OWNER -and $BackgroundTarget -cmatch '^team:[0-9a-f]{32}$'
+                    if (-not $team -and $BackgroundTarget -cnotmatch '^(-?\d+:\d+:\d+|(edge|chrome)(_tab)?:[0-9a-f]{32})$') { throw 'invalid background target' }
                     $arguments += @('-BackgroundTarget', $BackgroundTarget)
                 }
                 $indicatorProcess = Start-Process powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru

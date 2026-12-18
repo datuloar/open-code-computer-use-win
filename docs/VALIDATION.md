@@ -1,6 +1,6 @@
 # OpenCode Validation
 
-Version 1.6.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
+Version 1.8.0 uses the native OpenCode package entry, the `opencode-cu` CLI,
 `OPENCODE_CU_*` settings and its own Windows state and backend protocol.
 The OpenCode theme is the default for every entry point.
 
@@ -13,6 +13,12 @@ node src/cli.js self-test
 node test/background-desktop.mjs
 node test/browser-desktop.mjs edge
 node test/browser-desktop.mjs chrome
+node test/parallel-browser.mjs
+node test/opencode-parallel.mjs
+node test/paint-pair.mjs
+node test/browser-scale.mjs
+node test/efficiency.mjs edge
+node test/efficiency.mjs chrome
 node test/opencode-smoke.mjs
 node test/opencode-smoke.mjs --background-only
 node test/opencode-smoke.mjs --background-only --browser
@@ -25,6 +31,96 @@ authorized provider usage and a visible fixture window.
 
 Physical ESC, elevated input, secure desktop and additional monitors are separate checks.
 Source comparisons do not establish task win rates against other products.
+
+If Windows denies foreground during setup, `node test/background-desktop.mjs --interactive`
+allows up to a minute to select each test window's title bar. Once the second window
+is active leave focus, clipboard and pointer unchanged. The same assertions apply.
+
+## Browser latency and text volume
+
+Run `test/efficiency.mjs` separately for Edge and Chrome on an idle Windows desktop.
+The fixture serves 160 controls on loopback. It checks a filtered open, paging, a disabled
+control, a field edit and exact readback. It times one cold start, then records the median
+and range of 11 calls per operation after one warm-up. To use Chromium's own composition
+policy, set `OPENCODE_CU_COMPOSITING=browser` in the test process. Compare with `software`.
+The profile is disposable. The test uses no external model.
+
+The printed temp directory contains `report.json` and, on success, synthetic text in
+`samples.json`. Count each string separately with the same tokenizer. For a known-field task
+sum `open`, `inspect`, `append`, `verified` and `stop`. The catalog, prompts, other actions,
+images, model output and provider-specific caching are separate. Random refs change the
+counts slightly. For a 1.7.0 baseline copy only this test into a disposable 1.7.0 checkout.
+
+On one Windows machine, the median Edge screenshot in 1.8.0 took 1,566.6 ms using the
+browser policy and 49.5 ms using software composition. Chrome measured 1,508.9 and 49.6 ms.
+An Edge field read took 19.0 and 18.7 ms respectively. The five known-field responses
+measured 3,536 tokens on 1.7.0 and 257 on 1.8.0 with `o200k_base`. These results describe
+the fixture. They cannot predict model latency, total billed tokens or task success.
+
+## Parallel browser checks
+
+Run each desktop test separately on an idle interactive desktop. Keep the keyboard,
+pointer, active window and clipboard unchanged. The two-session tests need Chrome and Edge.
+
+- `parallel-browser.mjs` routes two plugin sessions through one MCP process. The HTTP fixture
+  withholds both responses until both requests arrive. It checks private profiles, foreign
+  targets, redacted status, countdown reuse, cancellation, individual cleanup, group stop,
+  foreground stability and the clipboard sequence. It holds a Windows read lock on one
+  status file for 350 ms and checks that the field receives exactly one append.
+- `opencode-parallel.mjs` runs a password-protected loopback OpenCode server with a local
+  model fixture. It creates two OpenCode sessions, makes independent edits, stops Edge and
+  checks the Chrome field before stopping Chrome. No provider account is required.
+- `paint-pair.mjs` checks paired drags and local preview acknowledgements, then compares
+  the two final frames. Keep the report folder for the replay and test images.
+- `browser-scale.mjs` opens as many browsers as current capacity permits. It compares
+  12 navigations with 180 ms of server delay at different concurrency levels, then
+  checks resource exclusion and cleanup. Startup is measured separately. Results apply
+  only to this loopback workload. Run on a machine with room for at least two browsers.
+- Check physical ESC separately during a second countdown and during simultaneous work.
+  Both browsers must close. A subsequent start must stay blocked until the user resumes.
+
+## Version 1.8.0 local checks on December 18, 2026
+
+[Release checks](benchmarks/2026-12-18-v1.8.0-checks.json) cover 13 pool checks,
+queue sizing, two OpenCode sessions, 12 navigations and the native setup failure.
+The release passed 113 unit tests. The last scale run took 3,081 ms with one worker
+and 688 ms with six after startup. The first six profiles took 8,122 ms to open.
+
+[Timing and text samples](benchmarks/2026-12-18-v1.8.0-efficiency.json) include the
+1.7 baseline, both 1.8 composition modes, repeat measurements and two scaling runs.
+The final `releaseCandidate` runs include the queue-size recommendation. Five responses
+for one field totaled 262 tokens in Edge and 261 in Chrome after this change.
+Reading all 160 elements took five responses and 4,591 tokens in Edge or 4,578 in
+Chrome. The first 120 were accessible in 1.7. No full traversal comparison is possible.
+
+The first OpenCode pair run encountered a Windows file lock on the status update.
+The new bounded retry stages the status once and retries the file operation only.
+Two subsequent OpenCode pair runs passed. Chrome and Edge each passed nine isolated
+browser checks and thirteen shared-tab checks. Both OpenCode modes passed the isolated
+and shared-tab smoke checks. The two drawing sessions reached identical final frames
+after 24 drags. No paid model or physical ESC test was used.
+
+The native background fixture runs failed during setup. Windows did not grant
+foreground to the first fixture even with the extended interactive wait.
+No native two-window checks completed on this build.
+
+## Version 1.7.0 local checks on December 18, 2026
+
+[Parallel run details](benchmarks/2026-12-18-v1.7.0-parallel.json) cover six real browser
+profiles through the plugin hooks, two sessions in OpenCode with a local model fixture,
+and 24 drag operations on the shared web canvas. The pool test passed all 11 checks.
+The installed Chrome and Edge also passed 13 shared-tab checks each. The two OpenCode
+shared-tab smoke tests passed. These checks do not exercise physical ESC.
+
+The six-browser start took 8.26 seconds including the five-second announcement. With
+the browsers already open, 12 local navigations with 180 ms of server delay per page
+took 3.06 seconds with one worker, 1.59 with two, 1.13 with three, 0.89 with four and
+0.68 with six. These are individual runs on one Windows machine. Real sites, model
+response times and service limits can change the best level of concurrency.
+
+The native two-window check was interrupted by a pointer position change after 13
+checks. A separate attempt could not establish foreground ownership. Both runs are
+recorded as failed. Neither failure is counted as a pass.
 
 ## Version 1.6.0 on December 16, 2026
 

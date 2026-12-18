@@ -5,25 +5,29 @@ import { browserUrl } from './background.js';
 import { browserPath, ChromiumPipe } from './chromium-pipe.js';
 import { ToolError } from './tool-error.js';
 import { webControls } from './extension/web-controls.js';
+import { previewEnabled, showPreview } from './browser-preview.js';
 
 export class BrowserSession {
-  constructor(name, owner, channel) {
+  constructor(name, owner, channel, gate) {
     if (!channel) browserPath(name);
     this.name = name;
     this.owner = owner;
     this.target = name + ':' + randomBytes(16).toString('hex');
-    this.pipe = channel || new ChromiumPipe();
+    this.pipe = channel || ChromiumPipe.isolated();
+    this.gate = gate;
   }
 
   check(signal) {
     signal?.throwIfAborted();
     if (this.closing || this.pipe.ended) throw new ToolError('isolated browser ended; start a new session');
-    requireIndicator(this.target);
+    if (this.gate) this.gate.check();
+    else requireIndicator(this.target);
   }
 
   async ready(signal) {
     this.check(signal);
-    if (await ps(['browser-ready', this.target], 5000) !== 'READY') throw new ToolError('browser input gate unavailable');
+    const ready = this.gate ? await this.gate.ready() : await ps(['browser-ready', this.target], 5000);
+    if (ready !== 'READY') throw new ToolError('browser input gate unavailable');
     this.check(signal);
   }
 
@@ -100,11 +104,14 @@ export class BrowserSession {
     let task = input;
     if (input.action === this.name || input.action === 'navigate') {
       await this.navigate(input, signal);
-      task = { action: 'tree' };
+      task = { action: 'tree', query: input.query };
     }
+    if (task.action === 'tree' && this.gate) task = { ...task, pageSize: 32 };
     this.check(signal);
     const frame = await this.frame();
     if (!/^https?:/.test(frame.url)) throw new ToolError('the browser left the web page');
+    let preview;
+    const show = this.gate && previewEnabled(task.action);
     if (task.action === 'capture' || task.frame) {
       const { token, data } = await this.capture(frame, signal);
       if (task.action === 'capture') return { content: [
@@ -112,6 +119,9 @@ export class BrowserSession {
         { type: 'image', data, mimeType: 'image/png' },
       ] };
       if (task.frame !== token) throw new ToolError('stale browser frame; capture the page again');
+      if (show) preview = data;
+    } else if (show) {
+      preview = (await this.capture(frame, signal)).data;
     }
     const { executionContextId } = await this.page('Page.createIsolatedWorld', { frameId: frame.id, worldName: this.target });
     await this.ready(signal);
@@ -126,14 +136,20 @@ export class BrowserSession {
     if (exceptionDetails || !result?.value) throw new ToolError('page unavailable; verify before retrying');
     if (result.value.error) throw new ToolError(result.value.error);
     const prefix = task.action === 'tree' ? 'TARGET ' + this.target + '\n' : '';
-    return { content: [{ type: 'text', text: prefix + result.value.text }] };
+    const content = [{ type: 'text', text: prefix + result.value.text }];
+    if (preview) {
+      const shown = await showPreview(this.target, task, result.value.box, preview, signal).catch(() => false);
+      this.check(signal);
+      if (shown) return { content, _meta: { localPreview: true } };
+    }
+    return { content };
   }
 
   close() {
     if (!this.closing) {
       clearInterval(this.timer);
-      if (indicatorMode() === 'background ' + this.target) requestIndicatorStop(this.owner);
-      this.closing = this.pipe.close();
+      if (!this.gate && indicatorMode() === 'background ' + this.target) requestIndicatorStop(this.owner);
+      this.closing = Promise.resolve(this.pipe.close()).finally(() => this.gate?.release());
     }
     return this.closing;
   }

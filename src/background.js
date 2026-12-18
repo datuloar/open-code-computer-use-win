@@ -1,7 +1,7 @@
 import { ToolError } from './tool-error.js';
 import { tabActions } from './extension/tab-policy.js';
 
-const reads = new Set(['bind', 'tree', 'inspect', 'capture']);
+const reads = new Set(['bind', 'tree', 'inspect', 'capture', 'sessions', 'capacity']);
 export const isTabStart = action => action === 'edge_tab' || action === 'chrome_tab';
 export const isBrowserStart = action => action === 'edge' || action === 'chrome' || isTabStart(action);
 export const isBrowserTarget = target => typeof target === 'string' && /^(edge|chrome)(_tab)?:[a-f0-9]{32}$/.test(target);
@@ -23,13 +23,15 @@ export function browserUrl(input) {
 }
 
 const fields = {
-  edge: ['url'],
-  chrome: ['url'],
+  sessions: [],
+  capacity: ['jobs'],
+  edge: ['url', 'resource', 'query'],
+  chrome: ['url', 'resource', 'query'],
   edge_tab: ['url'],
   chrome_tab: ['url'],
-  navigate: ['target', 'url'],
+  navigate: ['target', 'url', 'query'],
   bind: ['pid', 'window', 'depth'],
-  tree: ['target', 'depth'],
+  tree: ['target', 'depth', 'query', 'offset'],
   capture: ['target'],
   inspect: ['target', 'ref'],
   invoke: ['target', 'ref'],
@@ -45,7 +47,8 @@ const fields = {
   click: ['target', 'frame', 'x', 'y'],
   drag: ['target', 'frame', 'x', 'y', 'to_x', 'to_y'],
 };
-const numbers = { pid: [1, 2147483647], depth: [1, 20], x: [0, 32767], y: [0, 32767], to_x: [0, 32767], to_y: [0, 32767] };
+const numbers = { pid: [1, 2147483647], jobs: [0, 2147483647], depth: [1, 20], offset: [0, 2999],
+  x: [0, 32767], y: [0, 32767], to_x: [0, 32767], to_y: [0, 32767] };
 const keys = ['Enter', 'Tab', 'Space', 'Escape', 'PageUp', 'PageDown', 'End', 'Home', 'Left', 'Up', 'Right', 'Down'];
 export const backgroundActions = Object.keys(fields);
 export const backgroundWrites = (action) => !reads.has(action);
@@ -80,10 +83,17 @@ export function parseBackground([action, ...args]) {
   }
   for (const name of fields[action]) {
     if (action === 'select' && name === 'value') continue;
-    if (!['window', 'depth'].includes(name) && !Object.hasOwn(input, name))
+    if (!['window', 'depth', 'resource', 'query', 'offset', 'jobs'].includes(name) && !Object.hasOwn(input, name))
       throw new ToolError(action + ' requires ' + name);
   }
   if (input.target) checkTarget(input.target);
+  if ((input.query !== undefined || input.offset !== undefined) && input.target &&
+      (!isBrowserTarget(input.target) || input.target.includes('_tab:')))
+    throw new ToolError('query and offset require an isolated browser');
+  if (input.query?.length > 100 || input.query?.includes('\0'))
+    throw new ToolError('query must fit 100 characters without NUL');
+  if (input.resource && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(input.resource))
+    throw new ToolError('resource needs 1-64 lowercase letters, digits, hyphens or underscores');
   if (input.url) browserUrl(input.url);
   if (isTabStart(action)) tabOrigin(input.url);
   if (action === 'follow' && !input.target?.includes('_tab:'))

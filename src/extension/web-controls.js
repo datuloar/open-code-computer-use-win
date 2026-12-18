@@ -69,12 +69,20 @@ export function webControls(input, share = null) {
   };
   if (action === 'tree') {
     const lines = [];
+    const query = share ? '' : clean(input.query).toLowerCase();
+    const offset = share ? 0 : input.offset ?? 0;
+    const limit = !share && input.pageSize === 32 ? 32 : 120;
+    let skipped = 0;
+    let more = false;
     const elements = document.querySelectorAll('html,input:not([type=hidden]),textarea,select,button,summary,a[href],a[onclick],h1,h2,h3,[role],[tabindex]');
     for (let i = 0; i < Math.min(elements.length, 3000); i++) {
       const el = elements[i];
       if (hidden(el)) continue;
       const info = describe(el);
       if (info.width < 1 || info.height < 1) continue;
+      if (query && !info.name.toLowerCase().includes(query)) continue;
+      if (skipped < offset) { skipped++; continue; }
+      if (lines.length === limit) { more = true; break; }
       const sig = signature(el, info);
       let token = state.nodes.get(el);
       let entry = state.byId.get(token);
@@ -89,9 +97,11 @@ export function webControls(input, share = null) {
       }
       lines.push('[' + token + '] ' + info.role + ' ' + JSON.stringify(info.name) + ' @' +
         Math.round(info.left + info.width / 2) + ',' + Math.round(info.top + info.height / 2) + (info.enabled ? '' : ' disabled'));
-      if (lines.length === 120) break;
+      if (share && lines.length === limit) break;
     }
-    return { text: 'TREE ' + clean(document.title) + ' (' + lines.length + ' controls, top frame)\n' + lines.join('\n') };
+    const next = more ? ', next offset=' + (offset + lines.length) :
+      !share && elements.length > 3000 ? ', scan limited to 3000 candidates' : '';
+    return { text: 'TREE ' + clean(document.title) + ' (' + lines.length + ' controls, top frame' + next + ')\n' + lines.join('\n') };
   }
   const isPoint = action === 'click' || action === 'drag';
   const entry = state.byId.get(ref);
@@ -146,6 +156,7 @@ export function webControls(input, share = null) {
         .test([info.name, el.title, el.id, el.getAttribute('aria-label')].join(' ')))
       return fail('clipboard and system commands are unavailable in shared tabs');
   }
+  const delivered = text => share ? { text } : { text, box: [info.left, info.top, info.width, info.height] };
   if (action === 'set' || action === 'append') {
     const previous = fieldValue(el);
     if (!textBox(el) || previous === null || el.readOnly || previous !== entry.old || previous.length > 2000)
@@ -157,7 +168,7 @@ export function webControls(input, share = null) {
     el.dispatchEvent(new Event('change', { bubbles: true }));
     if (!el.isConnected || fieldValue(el) !== next) return fail('field may have changed; inspect it before retrying');
     entry.old = next;
-    return { text: 'VERIFIED ' + action + ' ' + next.length + ' chars' };
+    return delivered('VERIFIED ' + action + ' ' + next.length + ' chars');
   }
   if (action === 'select' && value !== undefined) {
     if (!(el instanceof HTMLSelectElement) || el.multiple || fieldValue(el) !== entry.old)
@@ -170,7 +181,7 @@ export function webControls(input, share = null) {
     if (!el.isConnected || el.selectedOptions[0] !== options[0] || fieldValue(el) !== value)
       return fail('list selection may have changed; inspect it before retrying');
     entry.old = value;
-    return { text: 'VERIFIED select' };
+    return delivered('VERIFIED select');
   }
   if (action === 'scroll') {
     el.scrollBy(0, Math.max(el.clientHeight > innerHeight ? innerHeight : el.clientHeight, 1) * (value === 'down' ? 1 : -1));
@@ -192,5 +203,5 @@ export function webControls(input, share = null) {
   } else if (['expand', 'collapse'].includes(action) && el.parentElement?.matches('details') && el.matches('summary')) {
     el.parentElement.open = action === 'expand';
   } else return fail('unsupported browser action for this element');
-  return { text: 'DELIVERED ' + action + '; verify the page' };
+  return delivered('DELIVERED ' + action + '; verify the page');
 }

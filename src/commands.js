@@ -487,7 +487,7 @@ async function runOverlay(args) {
 
 async function runBackground(args, { guard = '', mcp = false } = {}) {
   const task = parseBackground(args);
-  if (isBrowserStart(task.action) || isBrowserTarget(task.target))
+  if (['sessions', 'capacity'].includes(task.action) || isBrowserStart(task.action) || isBrowserTarget(task.target))
     throw new ToolError('browser sessions require the persistent MCP server');
   if (task.writes) requireIndicator(task.target);
   const result = await ps(['background', ...task.operands, guard], 15000);

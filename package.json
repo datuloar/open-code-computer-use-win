@@ -1,6 +1,6 @@
 {
   "name": "opencode-computer-use",
-  "version": "1.6.0",
+  "version": "1.8.0",
   "description": "Windows MCP server, OpenCode plugin and CLI for computer use. Automate a covered app while you keep typing in another, or use guided desktop input, UI Automation and OCR.",
   "type": "module",
   "main": "opencode/plugin.js",

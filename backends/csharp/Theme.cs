@@ -16,6 +16,41 @@ public static class Theme
     public static readonly Color Ink = Color.FromArgb(238, 238, 238);
     public static readonly Color InkDim = Color.FromArgb(170, 170, 170);
     public static readonly Color Accent = Color.FromArgb(250, 178, 131);
+    public static readonly Color FirstAgent = CursorColor("OPENCODE_CU_CURSOR_COLOR", Accent);
+    public static readonly Color SecondAgent = CursorColor("OPENCODE_CU_SECOND_CURSOR_COLOR", Color.FromArgb(142, 204, 255));
+    public const string AgentLabels = "ABCDEF";
+    private static readonly Color[] AgentColors = new Color[] {
+        FirstAgent, SecondAgent, Color.FromArgb(129, 230, 182), Color.FromArgb(202, 166, 255),
+        Color.FromArgb(255, 147, 168), Color.FromArgb(244, 221, 110)
+    };
+
+    public static Color AgentColor(string name)
+    {
+        return AgentColors[AgentLabels.IndexOf(name, StringComparison.Ordinal)];
+    }
+    public const int PreviewWidth = 388;
+    public const int PreviewHeight = 208;
+    public const int PreviewHeader = 36;
+    public const int PreviewMargin = 18;
+    public const int PreviewDuration = 3400;
+    public const int PreviewFade = 320;
+    public const int PreviewPulse = 720;
+    public const int PreviewRadius = 11;
+    public const int PreviewInset = 7;
+    public const int CursorBadgeWidth = 63;
+    public const int CursorBadgeHeight = 23;
+    public const int CursorBadgeOffset = 18;
+    public const int CursorBadgeRadius = 7;
+    public const int TeamHeight = 48;
+    public const int TeamWidth = 848;
+    public const int TeamCell = 99;
+    public const int TeamCaption = 104;
+    public const int TeamHint = 126;
+    public const int TeamInset = 10;
+    public const int TeamRadius = 13;
+    public static readonly PointF[] AgentPointer = new PointF[] {
+        new PointF(-6, -8), new PointF(7, 1), new PointF(1, 2), new PointF(-3, 7)
+    };
     public static readonly Color Warn = Color.FromArgb(245, 167, 66);
     public static readonly Color PanelTop = Color.FromArgb(20, 20, 20);
     public static readonly Color PanelBottom = PanelTop;
@@ -57,6 +92,13 @@ public static class Theme
         {
         }
         return 1f;
+    }
+
+    private static Color CursorColor(string name, Color fallback)
+    {
+        string value = Environment.GetEnvironmentVariable(name);
+        if (value == null || !System.Text.RegularExpressions.Regex.IsMatch(value, @"\A#[a-fA-F0-9]{6}\z")) return fallback;
+        return Color.FromArgb(255, Color.FromArgb(int.Parse(value.Substring(1), NumberStyles.HexNumber)));
     }
 
     public static int Px(double dip)

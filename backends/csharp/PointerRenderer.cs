@@ -93,6 +93,7 @@ public sealed class PointerRenderer : IDisposable
     private void AddRipple(bool rightClick)
     {
         Ripple ripple = new Ripple();
+        ripple.Point = _cursor;
         ripple.RightClick = rightClick;
         _ripples.Add(ripple);
         _flash = 1;
@@ -112,7 +113,7 @@ public sealed class PointerRenderer : IDisposable
             int alpha = (int)(78 * progress * progress);
             if (alpha <= 2) continue;
             float radius = Theme.Pxf(1.4 + 2.4 * progress);
-            using (SolidBrush dot = new SolidBrush(Theme.Alpha(Theme.Accent, alpha)))
+            using (SolidBrush dot = new SolidBrush(Theme.Alpha(Theme.FirstAgent, alpha)))
             {
                 graphics.FillEllipse(dot, local.X - radius, local.Y - radius, radius * 2, radius * 2);
             }
@@ -123,7 +124,8 @@ public sealed class PointerRenderer : IDisposable
     {
         for (int index = 0; index < _ripples.Count; index++)
         {
-            Color accent = _ripples[index].RightClick ? Theme.Warn : Theme.Accent;
+            Color accent = _ripples[index].RightClick ? Theme.SecondAgent : Theme.FirstAgent;
+            center = new PointF(Size / 2f + _ripples[index].Point.X - _cursor.X, Size / 2f + _ripples[index].Point.Y - _cursor.Y);
             double age = _ripples[index].Age;
             for (int ring = 0; ring < 2; ring++)
             {
@@ -155,7 +157,7 @@ public sealed class PointerRenderer : IDisposable
         float radius = Theme.Pxf(RingRadius + 1.2 * breathe + 3.0 * _flash);
         int core = (int)(120 + 40 * breathe + 90 * _flash);
 
-        using (Pen halo = new Pen(Theme.Alpha(Theme.Accent, (int)(34 + 30 * _flash)), Theme.Pxf(6.5)))
+        using (Pen halo = new Pen(Theme.Alpha(Theme.FirstAgent, (int)(34 + 30 * _flash)), Theme.Pxf(6.5)))
         {
             graphics.DrawEllipse(halo, center.X - radius, center.Y - radius, radius * 2, radius * 2);
         }
@@ -163,7 +165,7 @@ public sealed class PointerRenderer : IDisposable
         {
             graphics.DrawEllipse(shadow, center.X - radius, center.Y - radius, radius * 2, radius * 2);
         }
-        using (Pen ring = new Pen(Theme.Alpha(Theme.Accent, Math.Min(235, core)), Theme.Pxf(2.1)))
+        using (Pen ring = new Pen(Theme.Alpha(Theme.FirstAgent, Math.Min(235, core)), Theme.Pxf(2.1)))
         {
             graphics.DrawEllipse(ring, center.X - radius, center.Y - radius, radius * 2, radius * 2);
         }
@@ -177,7 +179,7 @@ public sealed class PointerRenderer : IDisposable
     private void DrawArrow(Graphics graphics, PointF tip)
     {
         bool flashing = _flash > 0.05;
-        Color accent = Theme.Accent;
+        Color accent = Theme.FirstAgent;
         using (GraphicsPath arrow = ArrowPath(tip))
         {
             float halo = Theme.Pxf(26);
@@ -201,7 +203,7 @@ public sealed class PointerRenderer : IDisposable
             using (LinearGradientBrush body = new LinearGradientBrush(
                 arrow.GetBounds(),
                 Color.FromArgb(252, 255, 255, 255),
-                Color.FromArgb(252, 214, 224, 255),
+                accent,
                 LinearGradientMode.ForwardDiagonal))
             {
                 graphics.FillPath(body, arrow);
@@ -244,6 +246,7 @@ public sealed class PointerRenderer : IDisposable
 
     private sealed class Ripple
     {
+        public Point Point;
         public double Age;
         public bool RightClick;
     }

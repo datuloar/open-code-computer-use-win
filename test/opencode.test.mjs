@@ -8,6 +8,7 @@ import { configureOpenCode, createOpenCodeHooks, pluginUrl, instructionsPath } f
 import { installOpenCode, parseConfig } from '../src/install-opencode.js';
 import { diagnose } from '../src/doctor.js';
 import { TOOLS } from '../src/mcp.js';
+import { ControlLease } from '../src/control-lease.js';
 import FixtureGuard from './opencode-fixture-guard.js';
 
 const folders = [];
@@ -25,6 +26,24 @@ after(() => {
   }
 });
 
+test('preview and cursor preferences survive reinstall and reject malformed changes', () => {
+  const configDir = fixture();
+  const configPath = join(configDir, 'opencode.json');
+  const install = options => installOpenCode({ configDir, configPath, ...options });
+  install({ preview: 'Actions', cursorColor: '#b996ff', secondCursorColor: '#38CBAC' });
+  install({});
+  const saved = readFileSync(configPath, 'utf8');
+  const env = parseConfig(saved).mcp.computer.environment;
+  assert.equal(env.OPENCODE_CU_PREVIEW, 'actions');
+  assert.equal(env.OPENCODE_CU_CURSOR_COLOR, '#b996ff');
+  assert.equal(env.OPENCODE_CU_SECOND_CURSOR_COLOR, '#38CBAC');
+  assert(!env.OPENCODE_CU_OWNER && !env.OPENCODE_CU_ROUTED);
+  assert.throws(() => install({ preview: 'Always' }), /preview/);
+  assert.throws(() => install({ cursorColor: '#123' }), /RRGGBB/);
+  assert.throws(() => install({ secondCursorColor: '#fffFFF extra' }), /RRGGBB/);
+  assert.equal(readFileSync(configPath, 'utf8'), saved);
+});
+
 test('background-only mode persists, limits hooks and keeps one session in control', async () => {
   const configDir = fixture();
   const configPath = join(configDir, 'opencode.json');
@@ -34,7 +53,7 @@ test('background-only mode persists, limits hooks and keeps one session in contr
   install();
   const config = read();
   assert.equal(config.mcp.computer.environment.OPENCODE_CU_BACKGROUND_ONLY, '1');
-  const hooks = createOpenCodeHooks({ owner: 'one', readOwner: () => 'one' });
+  const hooks = createOpenCodeHooks({ owner: 'one', readOwner: () => '' });
   await hooks.config(config);
   assert.equal(basename(config.instructions.at(-1)), 'BACKGROUND.md');
   const before = (sessionID, action, tool = 'computer_background') =>
@@ -45,15 +64,64 @@ test('background-only mode persists, limits hooks and keeps one session in contr
   await before('b', 'set');
   await assert.rejects(before('a', 'toggle'), /another OpenCode/);
   await before('b', 'stop', 'computer_indicator');
+  await hooks.dispose();
   assert.throws(() => install('unknown'), /mode/);
   install('Both');
   assert.equal(read().mcp.computer.environment.OPENCODE_CU_BACKGROUND_ONLY, '0');
 });
 
+test('reserve native and shared-tab ownership before the new indicator publishes its owner', async () => {
+  for (const [tool, args] of [['computer_type', { text: 'a' }], ['computer_background', { action: 'edge_tab' }]]) {
+    const hooks = createOpenCodeHooks({ owner: 'race', readOwner: () => '' });
+    const before = (sessionID, name = tool, data = { ...args }) =>
+      hooks['tool.execute.before']({ tool: name, sessionID, callID: sessionID }, { args: data });
+    try {
+      const first = { ...args };
+      await before('a', tool, first);
+      const lease = new ControlLease('race', first._cu);
+      assert.equal(lease.kind(), 'desktop');
+      await assert.rejects(before('b'), /another OpenCode/);
+      await assert.rejects(before('b', 'computer_background', { action: 'edge' }), /another OpenCode/);
+      await assert.rejects(before('b', 'computer_indicator', { action: 'stop' }), /another OpenCode/);
+      await hooks.event({ event: { type: 'permission.asked', properties: { sessionID: 'a' } } });
+      assert.throws(() => lease.claim('desktop'), /session ended/);
+      await before('b');
+    } finally { await hooks.dispose(); }
+  }
+});
+
+test('independent browser leases survive sibling compaction and reject forged routing', async () => {
+  const hooks = createOpenCodeHooks({ owner: 'pair', readOwner: () => 'pair', stop: () => assert.fail('global stop') });
+  const config = configureOpenCode({}, { maxBrowsers: 2 });
+  await hooks.config(config);
+  const start = async (sessionID, args = { action: 'chrome' }) => {
+    await hooks['tool.execute.before']({ sessionID, tool: 'computer_background', callID: sessionID }, { args });
+    return args._cu;
+  };
+  try {
+    const [a, b] = await Promise.all([start('a'), start('b')]);
+    assert.notEqual(a, b);
+    await assert.rejects(start('a'), /previous input/);
+    await assert.rejects(start('c'), /isolated browsers are busy/);
+    await assert.rejects(start('c', { action: 'chrome', _cu: a }), /reserved/);
+    assert.equal(await start('c', { action: 'sessions' }), undefined);
+    await hooks['experimental.session.compacting']({ sessionID: 'b' }, { context: [] });
+    assert.equal(new ControlLease('pair', a).kind(), 'web');
+    assert.equal(new ControlLease('pair', b).kind(), '');
+    assert.equal(new ControlLease('other', a).kind(), '');
+    assert.notEqual(await start('c'), b);
+  } finally { await hooks.dispose(); }
+});
+
 test('OpenCode guidance fits a bounded context and names only exposed tools', () => {
   const instructions = readFileSync(instructionsPath, 'utf8');
   const skill = readFileSync(new URL('../opencode/SKILL.md', import.meta.url), 'utf8');
-  assert.ok(Buffer.byteLength(instructions) <= 4000, 'automatic guidance must remain compact');
+  const background = readFileSync(new URL('../opencode/BACKGROUND.md', import.meta.url), 'utf8');
+  for (const guidance of [instructions, background]) {
+    assert.ok(Buffer.byteLength(guidance) <= 2600, 'automatic guidance must remain compact');
+    for (const hint of ['query', 'offset', 'resource', 'additional', 'computer_indicator', 'Physical ESC'])
+      assert(guidance.includes(hint), 'missing ' + hint);
+  }
   assert.ok(Buffer.byteLength(skill) <= 8500, 'on-demand guidance must remain focused');
   const exposed = new Set(TOOLS.map((tool) => `computer_${tool.name}`));
   for (const source of [instructions, skill]) {

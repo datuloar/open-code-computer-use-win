@@ -21,6 +21,8 @@ import {
 import { controlArgs, controlRole, findCommand, requireCommandAccess } from './commands.js';
 import { backgroundActions, backgroundCli, backgroundImage, backgroundWrites, isBrowserStart, isBrowserTarget, isTabStart, parseBackground } from './background.js';
 import { BrowserSession } from './browser-session.js';
+import { BrowserPool } from './browser-pool.js';
+import { ControlLease, isolatedCall } from './control-lease.js';
 import { TabSession } from './tab-session.js';
 import { BackendHost } from './host.js';
 import { ToolError } from './tool-error.js';
@@ -30,6 +32,7 @@ const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.u
 const MAX_WAIT_SECONDS = 30;
 const BACKGROUND_ONLY = (process.env.OPENCODE_CU_BACKGROUND_ONLY ?? '0') !== '0';
 const OWNER = process.env.OPENCODE_CU_OWNER || `mcp:${randomUUID()}`;
+const pool = process.env.OPENCODE_CU_ROUTED === '1' ? new BrowserPool(OWNER) : null;
 const requests = new Map();
 let activeRequest = null;
 let runningHost = null;
@@ -116,10 +119,12 @@ function controlCli(action, args) {
 export const TOOLS = [
   {
     name: 'background',
-    description: 'Bind inactive pid. Use edge/chrome with url or edge_tab/chrome_tab with shared origin as url. Same-origin links (JS, _blank) use follow + target + ref in this tab. Use new refs. Stop.',
+    description: 'Bind inactive pid. edge/chrome + url + optional resource lock. Isolated label query on open/navigate/tree, offset on tree. Shared tab follow by ref. capacity + independent jobs recommends a session count.',
     inputSchema: schema({
       action: { type: 'string', enum: backgroundActions }, ...target, target: { type: 'string' },
-        url: { type: 'string', maxLength: 4096 },
+      url: { type: 'string', maxLength: 4096 }, resource: { type: 'string' },
+      jobs: { type: 'integer', minimum: 0, maximum: 2147483647 },
+      query: { type: 'string', maxLength: 100 }, offset: { type: 'integer', minimum: 0, maximum: 2999 },
       ref: { type: 'string' }, value: { type: 'string', maxLength: 2000 }, depth: { type: 'integer', minimum: 1, maximum: 20 },
       frame: { type: 'string' }, ...point, to_x: { type: 'integer' }, to_y: { type: 'integer' },
     }, ['action']),
@@ -134,7 +139,7 @@ export const TOOLS = [
   },
   {
     name: 'ui_tree',
-    description: 'List UIA controls and physical coordinates. Set numbered for refs to distinguish duplicates.',
+    description: 'UIA controls and physical points. Use numbered for refs.',
     inputSchema: schema({
       ...target,
       numbered: { type: 'boolean' },
@@ -145,7 +150,7 @@ export const TOOLS = [
   },
   {
     name: 'find',
-    description: 'Find controls by name/id. Set details to read one unique control value and state; protected values stay hidden.',
+    description: 'Find by name/id. Use details for one control value and state.',
     inputSchema: schema({ text: { type: 'string' }, ...target, ...role, details: { type: 'boolean' },
       max_chars: { type: 'integer', minimum: 1, maximum: 2000 } }, ['text']),
     cli: (args) => {
@@ -192,7 +197,7 @@ export const TOOLS = [
   },
   {
     name: 'move',
-    description: 'Move the pointer to a point, for hover menus and tooltips.',
+    description: 'Move pointer for hover menus or tooltips.',
     inputSchema: schema(point, ['x', 'y']),
     gated: true,
     cli: (args) => ['move', round(args.x, 'x'), round(args.y, 'y')],
@@ -231,7 +236,7 @@ export const TOOLS = [
   },
   {
     name: 'press',
-    description: 'Press a key (Enter, Esc, Tab, PageDown, F5, ...) or a combination (ctrl+l, ctrl+shift+t).',
+    description: 'Press a key or chord, e.g. Enter or ctrl+l.',
     inputSchema: schema({ ...pin, keys: { type: 'string' } }, ['keys']),
     gated: true,
     cli: (args) => {
@@ -247,7 +252,7 @@ export const TOOLS = [
   },
   {
     name: 'focus',
-    description: 'Bring a window to the front and verify it is in front.',
+    description: 'Focus a window and verify focus.',
     gated: true,
     inputSchema: schema(target),
     cli: (args) => {
@@ -258,7 +263,7 @@ export const TOOLS = [
   },
   {
     name: 'wait',
-    description: 'Wait up to 30 seconds. With text, poll a named control until it exists or is enabled; no input is sent.',
+    description: 'Delay or poll a named control with text and state. No input.',
     inputSchema: schema({ seconds: { type: 'number', minimum: 0, maximum: MAX_WAIT_SECONDS }, ...target, ...role,
       text: { type: 'string' }, state: { type: 'string', enum: ['exists', 'enabled'] } }, ['seconds']),
     local: async (args, signal) => {
@@ -274,9 +279,7 @@ export const TOOLS = [
   },
   {
     name: 'indicator',
-    description:
-      'Start or stop the on-screen indicator. Input tools start it themselves; call stop when the ' +
-      'desktop interaction ends, before shell work or a reply, including on failure.',
+    description: 'Input starts control automatically. Stop before other tools or replies, even on failure.',
     inputSchema: schema(
       {
         action: { type: 'string', enum: ['start', 'stop'] },
@@ -287,7 +290,7 @@ export const TOOLS = [
     local: async (args) => {
       if (args.action === 'stop') {
         if (browser) await closeBrowser();
-        if (indicatorIsUp() && indicatorOwner() !== OWNER) return 'STOPPED (this client does not own the active indicator)';
+        if (indicatorIsUp() && indicatorOwner() !== OWNER) return 'NOT_OWNER (another client controls the active indicator)';
         return runCli(['overlay', '--stop']);
       }
       if (args.action !== 'start') throw new ToolError('action must be start or stop');
@@ -406,12 +409,25 @@ async function browserTool(input, signal) {
   } finally { signal.removeEventListener('abort', abort); }
 }
 
-async function callTool(name, args, signal) {
+async function callTool(name, args, signal, lease) {
   const tool = publishedTools().find((entry) => entry.name === name);
   if (!tool) throw new ToolError(`unknown tool "${name}"`);
   const input = args === undefined ? {} : args;
   validateArguments(tool.inputSchema, input);
   signal?.throwIfAborted();
+  if (name === 'background' && ['sessions', 'capacity'].includes(input.action)) {
+    backgroundCli(input);
+    if (pool && input.action === 'capacity')
+      return { content: [{ type: 'text', text: JSON.stringify(pool.capacity(Boolean(activeRequest), input.jobs)) }] };
+    return { content: [{ type: 'text', text: pool ? pool.status() : 'Parallel sessions require the OpenCode plugin' }] };
+  }
+  if (pool && isolatedCall(name, input)) {
+    backgroundCli(input);
+    lease.require('web');
+    return pool.run(lease, input, signal);
+  }
+  if (pool && name === 'indicator' && input.action === 'stop' && lease?.kind() === 'web')
+    return pool.stop(lease);
   if (name === 'background' && indicatorIsUp() && indicatorOwner() !== OWNER)
     throw new ToolError('another computer-use client owns the desktop; wait for it to stop');
   if (indicatorIsUp() && indicatorMode().startsWith('background ') &&
@@ -436,8 +452,10 @@ async function callTool(name, args, signal) {
     if (name === 'drag') guard = await ps(['drag-target', ...argv.slice(1)]);
     signal?.throwIfAborted();
   }
+  lease?.require('desktop');
   const preface = gated ? await ensureIndicator(background?.target) : '';
   signal?.throwIfAborted();
+  lease?.require('desktop');
   const text = `${preface}${await runCli(argv, signal, guard)}`.trim();
   signal?.throwIfAborted();
   if (background?.action === 'capture') {
@@ -492,6 +510,27 @@ function serial(task) {
   return run;
 }
 
+function route(params, request) {
+  const name = params?.name;
+  const input = params?.arguments;
+  const status = name === 'background' && ['sessions', 'capacity'].includes(input?.action);
+  const stop = name === 'indicator' && input?.action === 'stop';
+  const lease = pool && Object.hasOwn(input ?? {}, '_cu') ? new ControlLease(OWNER, input._cu) : null;
+  const web = pool && (isolatedCall(name, input) || stop && lease?.kind() === 'web');
+  const browserAccess = name === 'background' && isBrowserTarget(input?.target);
+  if (pool && !status && (request.changesControl || browserAccess || stop || lease)) {
+    if (!lease) {
+      if (stop && !pool.active && indicatorOwner() !== OWNER)
+        return { result: { content: [{ type: 'text', text: 'STOPPED (no session)' }] } };
+      throw new ToolError('OpenCode session binding required');
+    }
+    lease.require(web ? 'web' : 'desktop');
+  }
+  const args = lease ? { ...input } : input;
+  if (lease) delete args._cu;
+  return { name, args, lease, parallel: status || web, status };
+}
+
 export async function handle(message) {
   if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
     return failure(message?.id ?? null, -32600, 'invalid request');
@@ -537,26 +576,55 @@ export async function handle(message) {
           || (params?.name === 'indicator' && params?.arguments?.action === 'start'),
       };
       requests.set(id, request);
-      return serial(async () => {
+      let routeInfo;
+      try { routeInfo = route(params, request); }
+      catch (error) {
+        requests.delete(id);
+        return success(id, { content: [{ type: 'text', text: error.message }], isError: true });
+      }
+      const { name, args, lease, parallel, status } = routeInfo;
+      const execute = async () => {
         let result;
+        let claimed = false;
         try {
+          if (pool && name === 'background' && ['capacity', 'chrome', 'edge'].includes(args?.action)) {
+            await pool.budget.firstSample;
+            request.controller.signal.throwIfAborted();
+          }
           if (closing) throw new ToolError('the MCP connection is closing');
-          activeRequest = request;
-          result = await callTool(params?.name, params?.arguments, request.controller.signal);
+          if (routeInfo.result) return success(id, routeInfo.result);
+          if (!status && (parallel ? activeRequest : pool?.active))
+            throw new ToolError('stop the previous mode before switching');
+          if (!parallel) {
+            if (lease) {
+              lease.claim('desktop');
+              claimed = true;
+            }
+            activeRequest = request;
+          }
+          result = await callTool(name, args, request.controller.signal, lease);
         } catch (error) {
           const text = error instanceof ToolError ? error.message : `${error.message}`;
           result = { content: [{ type: 'text', text }], isError: true };
         } finally {
           if (request.cleanup) await request.cleanup;
           clearTimeout(request.cancelTimer);
-          activeRequest = null;
+          if (claimed) {
+            if (!lease.kind() && indicatorOwner() === OWNER) requestIndicatorStop(OWNER);
+            lease.release();
+          }
+          if (activeRequest === request) activeRequest = null;
           requests.delete(id);
         }
-        if (indicatorIsUp() && indicatorProcessAlive()) {
-          result.content.push({ type: 'text', text: 'Control ON. Use indicator {"action":"stop"} before other tools or replying.' });
+        if (!status && (parallel ? pool?.slots.has(lease?.id) : !pool?.active)
+            && indicatorOwner() === OWNER && indicatorIsUp() && indicatorProcessAlive()) {
+          const brief = parallel && !result.isError && !isBrowserStart(args.action);
+          result.content.push({ type: 'text', text: brief ? 'Control ON. Stop when done.' :
+            'Control ON. Use indicator {"action":"stop"} before other tools or replying.' });
         }
         return success(id, result);
-      });
+      };
+      return parallel ? execute() : serial(execute);
     }
     default:
       return failure(id, -32601, `method not found: ${method}`);
@@ -595,7 +663,7 @@ export function serve() {
   const shutdown = () => {
     if (closing) return;
     closing = true;
-    const cleanup = closeBrowser().catch(() => {});
+    const cleanup = Promise.allSettled([closeBrowser(), pool?.closeAll()]);
     for (const request of requests.values()) request.controller.abort(new ToolError('the MCP connection closed'));
     requestIndicatorStop(OWNER);
     setTimeout(() => { host.kill(); useHost(null); }, 1000);

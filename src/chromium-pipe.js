@@ -18,7 +18,14 @@ export function browserPath(name) {
 }
 
 export class ChromiumPipe {
-  constructor() {
+  static isolated() {
+    return new ChromiumPipe({
+      softwareCompositing: process.platform === 'win32' && (process.env.OPENCODE_CU_COMPOSITING ?? 'software') === 'software',
+    });
+  }
+
+  constructor({ softwareCompositing = false } = {}) {
+    this.softwareCompositing = softwareCompositing;
     this.seq = 0;
     this.pending = new Map();
     this.buffer = '';
@@ -28,6 +35,7 @@ export class ChromiumPipe {
     return ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + this.profile,
       '--disable-background-networking', '--disable-background-mode', '--no-first-run', '--no-default-browser-check',
       '--disable-extensions', '--disable-sync', '--disable-default-apps', '--disable-notifications',
+      ...(this.softwareCompositing ? ['--disable-gpu-compositing'] : []),
       '--disable-session-crashed-bubble', '--mute-audio', '--window-size=1280,800', 'about:blank'];
   }
 

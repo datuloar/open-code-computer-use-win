@@ -3,7 +3,8 @@ param(
     [double]$Scale = 1,
     [int]$Width = 1000,
     [string]$Theme = 'opencode',
-    [switch]$Background
+    [switch]$Background,
+    [ValidateRange(1,6)][int]$Agents
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,6 +12,26 @@ $env:OPENCODE_CU_UI_SCALE = $Scale.ToString([Globalization.CultureInfo]::Invaria
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'backends\windows.ps1') display | Out-Null
 $canvasWidth = [OpenCodeCu.Theme]::Px($Width)
+if ($Agents) {
+    $rows = @()
+    for ($i = 0; $i -lt $Agents; $i++) {
+        $s = New-Object OpenCodeCu.PanelState
+        $s.Agent = [OpenCodeCu.Theme]::AgentLabels[$i].ToString()
+        $s.Background = if ($i % 2 -eq 0) { 'Edge' } else { 'Chrome' }
+        $s.Action = @('drag','done-click','ready','opening','check','append')[$i]
+        $s.Announcing = $i -eq 3
+        $s.SecondsLeft = 5
+        $s.Remaining = 0.75
+        $rows += $s
+    }
+    $canvas = [OpenCodeCu.Theme]::Canvas([Math]::Min($canvasWidth, [OpenCodeCu.Theme]::Px([OpenCodeCu.Theme]::TeamWidth)),
+        [OpenCodeCu.Theme]::Px([OpenCodeCu.Theme]::TeamHeight + [OpenCodeCu.Theme]::TeamInset * 2))
+    try {
+        [OpenCodeCu.TeamBar]::Render($canvas, $rows)
+        $canvas.Save([IO.Path]::GetFullPath($Output), [Drawing.Imaging.ImageFormat]::Png)
+    } finally { $canvas.Dispose() }
+    return
+}
 $rowHeight = [OpenCodeCu.PanelRenderer]::CanvasHeight()
 $renderer = New-Object OpenCodeCu.PanelRenderer($canvasWidth)
 $window = New-Object OpenCodeCu.LayeredWindow((New-Object Drawing.Rectangle(0, 0, $canvasWidth, $rowHeight)))

@@ -24,6 +24,10 @@ const actions = [
   ['read', { filePath: join(root, 'package.json'), offset: 1, limit: 5 }],
 ];
 let step = 0;
+if (browser && !shared && restricted) {
+  actions[0] = ['computer_background', { action: 'capacity', jobs: 1 }];
+  actions[1] = ['computer_background', { action: 'sessions' }];
+}
 let originalTarget;
 let owner = '';
 let instructionsLoaded = false;
@@ -56,6 +60,10 @@ const server = createServer(async (request, response) => {
         && schema('background')?.action.enum.includes('chrome') && system.includes('computer_background')
         && ['edge_tab', 'chrome_tab'].every(name => schema('background').action.enum.includes(name) && system.includes(name)));
       if (restricted) {
+        if (browser && !shared && step === 1) {
+          assert(schema('background').jobs && system.includes('recommended'));
+          assert(JSON.stringify(input.messages.filter(message => message.role === 'tool').at(-1)).includes('recommended'));
+        }
         const catalog = input.tools.map((tool) => tool.function?.name).filter((name) => name?.startsWith('computer_')).sort();
         assert.deepEqual(catalog, ['computer_background', 'computer_indicator', 'computer_windows']);
         assert.deepEqual(schema('indicator').action.enum, ['stop']);
@@ -91,6 +99,11 @@ const server = createServer(async (request, response) => {
           const target = /TARGET (edge(?:_tab)?:[a-f0-9]{32})/.exec(answer)?.[1];
           assert(target && target.startsWith(shared ? 'edge_tab:' : 'edge:'));
           if (shared) assert(target === originalTarget && answer.includes('FOLLOWED'));
+          else {
+            assert(answer.includes('Agent A | edge | ready'), 'expected the OpenCode session label');
+            assert(schema('background').query && schema('background').offset && system.includes('query'));
+            assert(answer.includes('Local note') && !answer.includes('] Document '), 'expected a label-filtered tree');
+          }
           const ref = /\[(\d+-1-[a-f0-9]{16})\] Edit /.exec(answer)?.[1];
           assert(target && ref, 'browser did not return a local edit ref');
           actions.splice(editStep, 0,
@@ -131,7 +144,7 @@ const server = createServer(async (request, response) => {
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const port = server.address().port;
-if (browser) actions[2] = ['computer_background', { action: 'edge', url: 'http://127.0.0.1:' + port + '/check' }];
+if (browser) actions[2] = ['computer_background', { action: 'edge', url: 'http://127.0.0.1:' + port + '/check', query: 'Local note' }];
 const tab = shared ? tabFixture('edge') : null;
 let page;
 if (tab) {

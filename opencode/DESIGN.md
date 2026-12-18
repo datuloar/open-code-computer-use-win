@@ -84,3 +84,26 @@ its content visible. The guide has no animation or clickable surface.
 - Documentation PASS. The README introduces both installer modes, links the setup guide,
   gives a read-only first check and distinguishes a delivered action from a verified field
   in the linked background reference. The Russian guide covers the same workflow.
+
+## Parallel browser indicator
+
+One 48-unit bar holds up to six browser labels, independent countdowns and a shared
+Escape hint. On narrow displays the caption and engine names drop out before the letters,
+remaining seconds and Escape hint. Each agent has a letter and color. The bar is
+click-through and renders a new state only when its contents change.
+
+An active verb describes work in progress. For 1.8 seconds after delivery the dimmed
+caption identifies the last action. This receipt never certifies a page change. Amber
+seconds with a progress line identify a countdown. An amber error label persists until a
+successful request or stop. On narrow displays short labels preserve space for Escape.
+The accessible name keeps the full agent, browser and action even when the bar abbreviates them.
+
+At most two local previews sit above the lower screen corners. The most recent action in
+each corner replaces the previous image. The pointer tip and a short pulse identify a
+click. A border alone identifies field edits. Preview content comes from the isolated
+browser before the action. The pointer ring still follows the physical cursor in desktop
+mode. A desktop ripple retains its starting point while the pointer moves.
+
+Checked the C# render at 100%, 150% and 200%, including 360 design units with six
+agents. Use `test/render-indicator.ps1 -Agents 6 -Output bar.png` for the shared bar
+and `test/render-previews.ps1 -Output previews.png` for the synthetic page samples.

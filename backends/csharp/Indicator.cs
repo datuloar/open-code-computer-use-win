@@ -22,6 +22,8 @@ public class Indicator : ApplicationContext
     private EdgeGlow _edge;
     private LayeredWindow _pointer;
     private PanelForm _panel;
+    private BrowserPanel[] _browsers;
+    private TeamBar _bar;
     private Timer _timer;
     private IntPtr _hook;
     private Native.LowLevelKeyboardProc _hookProc;
@@ -37,10 +39,17 @@ public class Indicator : ApplicationContext
     public Indicator(bool quiet, int announceSeconds, bool hideCursor, string target)
     {
         bool background = !string.IsNullOrEmpty(target);
+        bool team = background && target.StartsWith("team:");
         if (background)
         {
             if (quiet || hideCursor) throw new InvalidOperationException("background mode keeps a visible panel and the system cursor");
-            if (target.StartsWith("edge_tab:") || target.StartsWith("chrome_tab:"))
+            if (team)
+            {
+                if (Environment.GetEnvironmentVariable("OPENCODE_CU_ROUTED") != "1" ||
+                    string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENCODE_CU_OWNER")))
+                    throw new InvalidOperationException("browser groups require a session owner");
+            }
+            else if (target.StartsWith("edge_tab:") || target.StartsWith("chrome_tab:"))
                 _state.Background = target.StartsWith("edge_tab:") ? "Edge (shared tab)" : "Chrome (shared tab)";
             else if (target.StartsWith("edge:") || target.StartsWith("chrome:"))
                 _state.Background = target.StartsWith("edge:") ? "Edge (isolated)" : "Chrome (isolated)";
@@ -75,7 +84,7 @@ public class Indicator : ApplicationContext
         if (hideCursor) SystemCursors.Hide();
 
         Rectangle screen = Screen.PrimaryScreen.Bounds;
-        ShowChrome(screen);
+        ShowChrome(screen, team ? target : null);
         if (!background)
         {
             _pointer = new LayeredWindow(new Rectangle(0, 0, PointerRenderer.Size, PointerRenderer.Size));
@@ -103,11 +112,19 @@ public class Indicator : ApplicationContext
         catch { return "0"; }
     }
 
-    private void ShowChrome(Rectangle screen)
+    private void ShowChrome(Rectangle screen, string group)
     {
         _edge = new EdgeGlow(screen);
         _edge.Show();
         _edge.Present(AnnounceAlpha);
+        if (group != null)
+        {
+            _browsers = new BrowserPanel[Theme.AgentLabels.Length];
+            for (int i = 0; i < _browsers.Length; i++)
+                _browsers[i] = new BrowserPanel(group, Theme.AgentLabels[i].ToString(), _announceSeconds);
+            _bar = new TeamBar(screen);
+            return;
+        }
         _panel = new PanelForm(screen);
         _panel.Show();
         UpdatePanel();
@@ -142,8 +159,23 @@ public class Indicator : ApplicationContext
             if (StopRequested()) return;
             _ticks++;
             WriteHeartbeat();
-            ReadAction();
-            PresentChrome();
+            if (_browsers != null)
+            {
+                List<PanelState> visible = new List<PanelState>();
+                foreach (BrowserPanel panel in _browsers) if (panel.Update()) visible.Add(panel.State);
+                if (visible.Count == 0)
+                {
+                    if (_ready || _clock.Elapsed.TotalSeconds > 2) _finished = true;
+                    return;
+                }
+                _bar.Update(visible.ToArray());
+                foreach (BrowserPanel panel in _browsers) panel.Presented();
+            }
+            else
+            {
+                ReadAction();
+                PresentChrome();
+            }
             if (!_ready && _clock.Elapsed.TotalSeconds >= _announceSeconds)
             {
                 UpdatePanel();
@@ -294,6 +326,8 @@ public class Indicator : ApplicationContext
             if (_pointerRenderer != null) _pointerRenderer.Dispose();
             if (_pointer != null) _pointer.Dispose();
             if (_panel != null) _panel.Dispose();
+            if (_browsers != null) foreach (BrowserPanel panel in _browsers) panel.Dispose();
+            if (_bar != null) _bar.Dispose();
             if (_edge != null) _edge.Dispose();
             if (_ownership != null) { _ownership.ReleaseMutex(); _ownership.Dispose(); _ownership = null; }
         }

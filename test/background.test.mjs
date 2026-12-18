@@ -7,6 +7,77 @@ import { parseOverlayFlags as parseOverlay } from '../src/commands.js';
 import { root } from '../src/backend.js';
 import { ChromiumPipe, browserPath } from '../src/chromium-pipe.js';
 import { BrowserSession } from '../src/browser-session.js';
+import { previewEnabled, previewPacket } from '../src/browser-preview.js';
+import { browserBudget, browserLimit } from '../src/browser-capacity.js';
+
+test('browser capacity uses the tightest limit and never evicts existing sessions', () => {
+  const capacity = options => browserBudget({ limit: 6, active: 0, starting: 0, busy: 0, threads: 16, freeGiB: 16, ...options });
+  assert.equal(capacity({}).additional, 6);
+  assert.equal(capacity({ threads: 4, active: 1 }).additional, 1);
+  assert.equal(capacity({ limit: 3, active: 2 }).additional, 1);
+  assert.equal(capacity({ busy: .91, active: 2 }).additional, 0);
+  assert.equal(capacity({ freeGiB: 4, starting: 1, active: 1 }).additional, 1);
+  assert.equal(capacity({ blocked: 'exclusive' }).additional, 0);
+  assert.equal(capacity({ blocked: 'human stop' }).additional, 0);
+  assert.equal(capacity({ freeGiB: 1, active: 4 }).active, 4);
+  for (const n of [0, -1, 7, '2.5', 'auto']) assert.throws(() => browserLimit(n), /between/);
+  assert.throws(() => parseBackground(['edge', '--url', 'https://example.org/', '--resource', 'bad key']), /resource/);
+});
+
+test('capacity recommends the smallest number of new browsers for the same number of rounds', () => {
+  const budget = { threads: 16, freeGiB: 16, busy: 0, active: 0, starting: 0, limit: 6 };
+  assert(!Object.hasOwn(browserBudget(budget), 'recommended'));
+  assert.equal(browserBudget({ ...budget, jobs: 7 }).recommended, 4);
+  assert.equal(browserBudget({ ...budget, jobs: 7, busy: .91 }).recommended, 0);
+  assert.equal(browserBudget({ ...budget, jobs: 2, blocked: 'exclusive' }).recommended, 0);
+  for (let active = 0; active <= 6; active++) {
+    for (let jobs = 0; jobs <= 100; jobs++) {
+      const { recommended, additional } = browserBudget({ ...budget, jobs, active });
+      assert(recommended <= Math.min(jobs, additional));
+      if (!jobs || !additional) assert.equal(recommended, 0);
+      else {
+        assert(recommended >= 1);
+        const rounds = Math.ceil(jobs / additional);
+        assert.equal(Math.ceil(jobs / recommended), rounds);
+        assert((recommended - 1) * rounds < jobs);
+      }
+    }
+  }
+  assert(!parseBackground(['capacity', '--jobs', '0']).writes);
+  for (const jobs of ['-1', '1.5', '2147483648']) assert.throws(() => parseBackground(['capacity', '--jobs', jobs]), /range/);
+  assert.throws(() => parseBackground(['sessions', '--jobs', '1']), /unexpected/);
+});
+
+test('local previews honor mode, viewport bounds and exact coordinates without forwarding typed values', () => {
+  const saved = process.env.OPENCODE_CU_PREVIEW;
+  const data = Buffer.alloc(40).toString('base64');
+  const task = { action: 'append', value: 'sample-contents' };
+  const box = [40, 50, 200, 30];
+  try {
+    delete process.env.OPENCODE_CU_PREVIEW;
+    for (const action of ['click', 'drag', 'invoke', 'toggle']) assert(previewEnabled(action));
+    for (const action of ['tree', 'capture', 'navigate', 'inspect', 'append', 'key', 'follow']) assert(!previewEnabled(action));
+    assert.equal(previewPacket(task, box, data), undefined);
+    const click = previewPacket({ action: 'click', x: 41, y: 58 }, box, data);
+    assert.equal(click.readInt32LE(8), 41);
+    assert.equal(click.readInt32LE(12), 58);
+    assert.equal(previewPacket({ action: 'drag', x: 41, y: 58, to_x: 1280, to_y: 1 }, box, data), undefined);
+    process.env.OPENCODE_CU_PREVIEW = 'actions';
+    const edit = previewPacket(task, box, data);
+    assert.equal(edit.readInt32LE(8), 140);
+    assert.equal(edit.readInt32LE(12), 65);
+    assert(!edit.includes(task.value));
+    assert.equal(previewPacket(task, [0, -100, 50, 50], data), undefined);
+    assert.equal(previewPacket(task, null, data), undefined);
+    for (const mode of ['off', 'invalid']) {
+      process.env.OPENCODE_CU_PREVIEW = mode;
+      assert(!backgroundActions.some(previewEnabled));
+    }
+  } finally {
+    if (saved === undefined) delete process.env.OPENCODE_CU_PREVIEW;
+    else process.env.OPENCODE_CU_PREVIEW = saved;
+  }
+});
 
 test('cancellation wins over a simultaneous browser navigation error without replay', async () => {
   const control = new AbortController();
@@ -29,18 +100,58 @@ const frame = '0123456789abcdefabadcafe';
 const input = { target, ref };
 const parse = (args) => parseBackground(backgroundCli(args).slice(1));
 
+test('only isolated observations can filter by label or continue a page', () => {
+  const web = 'edge:' + 'a'.repeat(32);
+  const tab = 'chrome_tab:' + 'b'.repeat(32);
+  const url = 'https://example.org/';
+  const query = 'Белый фон';
+  for (const action of ['edge', 'chrome', 'navigate'])
+    assert(parse({ action, url, query, ...(action === 'navigate' && { target: web }) }).writes);
+  for (const offset of [0, 32, 2999]) assert(!parse({ action: 'tree', target: web, query, offset }).writes);
+  for (const offset of [-1, 0.3, 3000]) assert.throws(() => parse({ action: 'tree', target: web, offset }), /range/);
+  for (const bad of ['', '  ', 'a'.repeat(101), 'a\0b'])
+    assert.throws(() => parse({ action: 'tree', target: web, query: bad }), /query/);
+  for (const t of [tab, target]) {
+    assert.throws(() => parse({ action: 'tree', target: t, query }), /isolated/);
+    assert.throws(() => parse({ action: 'tree', target: t, offset: 0 }), /isolated/);
+  }
+  assert.throws(() => parse({ action: 'tree', query }), /target/);
+  assert.throws(() => parse({ action: 'inspect', target: web, ref, query }), /unexpected/);
+  assert.throws(() => parse({ action: 'edge', url, offset: 32 }), /unexpected/);
+  assert.throws(() => parse({ action: 'invoke', target: web, ref, offset: 0 }), /unexpected/);
+});
+
+test('software composition is limited to disposable browser sessions and can be disabled', () => {
+  const saved = process.env.OPENCODE_CU_COMPOSITING;
+  const flag = '--disable-gpu-compositing';
+  const options = () => ChromiumPipe.isolated().launchOptions();
+  try {
+    delete process.env.OPENCODE_CU_COMPOSITING;
+    assert(!new ChromiumPipe().launchOptions().includes(flag));
+    assert.equal(options().includes(flag), process.platform === 'win32');
+    assert(!options().includes('--disable-gpu'));
+    for (const value of ['browser', 'unknown']) {
+      process.env.OPENCODE_CU_COMPOSITING = value;
+      assert(!options().includes(flag));
+    }
+  } finally {
+    if (saved === undefined) delete process.env.OPENCODE_CU_COMPOSITING;
+    else process.env.OPENCODE_CU_COMPOSITING = saved;
+  }
+});
+
 test('background actions share gating between CLI, OpenCode and MCP', () => {
   const tool = publishedTools().find((item) => item.name === 'background');
   assert.deepEqual(tool.inputSchema.properties.action.enum, backgroundActions);
   for (const action of backgroundActions) {
     const url = 'https://example.org/';
-    const args = { edge: { url }, chrome: { url }, edge_tab: { url }, chrome_tab: { url }, navigate: { target: 'edge:' + 'a'.repeat(32), url },
+    const args = { sessions: {}, capacity: {}, edge: { url }, chrome: { url }, edge_tab: { url }, chrome_tab: { url }, navigate: { target: 'edge:' + 'a'.repeat(32), url },
       bind: { pid: 56 }, tree: { target }, capture: { target }, key: { ...input, value: 'Home' },
       follow: { target: 'chrome_tab:' + 'b'.repeat(32), ref },
       set: { ...input, value: '' }, append: { ...input, value: ' -Quiet \n' }, scroll: { ...input, value: 'down' },
       click: { target, frame, x: 0, y: 1 }, drag: { target, frame, x: 0, y: 1, to_x: 3, to_y: 4 } }[action] || input;
     const task = parse({ action, ...args });
-    assert.equal(task.writes, !['bind', 'tree', 'inspect', 'capture'].includes(action));
+    assert.equal(task.writes, !['bind', 'tree', 'inspect', 'capture', 'sessions', 'capacity'].includes(action));
     assert.equal(isInputTool(tool, { action }), task.writes);
     assert.equal(task.operands.length, 12);
     if ('value' in args) assert.equal(task.operands[3], args.value);

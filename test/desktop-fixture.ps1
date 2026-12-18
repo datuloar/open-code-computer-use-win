@@ -1,7 +1,7 @@
 param([string]$Folder, [switch]$Companion, [switch]$BackgroundFixture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -Namespace OpenCodeCuTest -Name ClipboardSequence -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();'
+Add-Type -Namespace OpenCodeCuTest -Name ClipboardSequence -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber(); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();'
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'OpenCode Computer Use Test ' + (Split-Path $Folder -Leaf)
 $form.Size = New-Object System.Drawing.Size(980, 620)
@@ -224,6 +224,7 @@ $timer.Add_Tick({
                 'window-state' {
                     $response.state = $form.WindowState.ToString()
                     $response.focused = $form.ContainsFocus
+                    $response.foreground = [OpenCodeCuTest.ClipboardSequence]::GetForegroundWindow() -eq $form.Handle
                     $response.bounds = @{ x = $form.Left; y = $form.Top; width = $form.Width; height = $form.Height }
                 }
                 'delay-control' {

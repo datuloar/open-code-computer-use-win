@@ -85,6 +85,8 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
   }
   add('docs/opencode-indicator.png', sourceFile(root, 'docs/opencode-indicator.png'));
   add('docs/background-indicator.png', sourceFile(root, 'docs/background-indicator.png'));
+  add('docs/browser-agents.png', sourceFile(root, 'docs/browser-agents.png'));
+  add('docs/browser-previews.png', sourceFile(root, 'docs/browser-previews.png'));
   const alternatives = 'docs/opencode-alternatives-2026-10-18.md';
   add(alternatives, sourceFile(root, alternatives).toString('utf8').replaceAll('\r\n', '\n'));
   for (const [source, target] of Object.entries(documents)) {

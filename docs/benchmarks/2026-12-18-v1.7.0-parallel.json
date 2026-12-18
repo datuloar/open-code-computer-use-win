@@ -1,0 +1,88 @@
+{
+  "pool": {
+    "sourceSha256": "da2c16b69c743ee3181c25eb0542e1ff5914c0256344d2002a63db430804eff1",
+    "status": "passed",
+    "checks": [
+      "reject unbound and forged starts",
+      "two simultaneous HTTP requests, distinct profiles and redacted status",
+      "reject foreign targets, third browser, native actions and shared tabs",
+      "show two local field highlights and both click previews without sharing images with the model",
+      "independent edits and owner-scoped stop",
+      "cancel A during countdown while B continues",
+      "replacement gets a fresh countdown and cannot reuse an old target",
+      "cancel a blocked navigation without cancelling its sibling",
+      "last idle event removes both profiles, bindings and indicator",
+      "one owner-bound indicator stop retires both browsers",
+      "foreground and clipboard remain unchanged"
+    ],
+    "monitor": {
+      "clipboardChanges": 0,
+      "samples": 1458,
+      "events": [],
+      "foregroundChanges": 0
+    }
+  },
+  "opencode": {
+    "status": "passed",
+    "agents": {
+      "chrome": "B",
+      "edge": "A"
+    },
+    "stopped": [
+      "edge",
+      "chrome"
+    ]
+  },
+  "throughput": {
+    "status": "passed",
+    "jobs": 12,
+    "delayMs": 180,
+    "samples": [
+      {
+        "workers": 1,
+        "elapsedMs": 3062,
+        "peak": 1,
+        "pagesPerSecond": 3.92
+      },
+      {
+        "workers": 2,
+        "elapsedMs": 1593,
+        "peak": 2,
+        "pagesPerSecond": 7.53
+      },
+      {
+        "workers": 3,
+        "elapsedMs": 1125,
+        "peak": 3,
+        "pagesPerSecond": 10.67
+      },
+      {
+        "workers": 4,
+        "elapsedMs": 885,
+        "peak": 4,
+        "pagesPerSecond": 13.56
+      },
+      {
+        "workers": 6,
+        "elapsedMs": 682,
+        "peak": 6,
+        "pagesPerSecond": 17.6
+      }
+    ],
+    "capacity": {
+      "limit": 6,
+      "active": 0,
+      "additional": 6,
+      "reason": "available"
+    },
+    "startupMs": 8264
+  },
+  "drawing": {
+    "status": "passed",
+    "strokes": 24,
+    "labels": [
+      "A",
+      "B"
+    ]
+  }
+}

@@ -69,7 +69,8 @@ export function installationPaths({ configDir, configPath } = {}) {
   return { directory, file, skills };
 }
 
-export function installOpenCode({ configDir, configPath, node = process.execPath, uninstall = false, model, mode, announceSeconds, write = atomicWrite }) {
+export function installOpenCode({ configDir, configPath, node = process.execPath, uninstall = false, model, mode, announceSeconds,
+  preview, cursorColor, secondCursorColor, maxBrowsers, write = atomicWrite }) {
   const { directory, file, skills } = installationPaths({ configDir, configPath });
   const original = existsSync(file) ? readFileSync(file, 'utf8') : '{}';
   const config = parseConfig(original);
@@ -80,7 +81,7 @@ export function installOpenCode({ configDir, configPath, node = process.execPath
     if (config.plugin) config.plugin = config.plugin.filter((plugin) => !isOurPlugin(plugin));
     if (config.mcp?.[SERVER_NAME]?.command?.[1] === join(root, 'opencode', 'mcp.js')) delete config.mcp[SERVER_NAME];
   } else {
-    configureOpenCode(config, { node, announceSeconds, mode });
+    configureOpenCode(config, { node, announceSeconds, mode, preview, cursorColor, secondCursorColor, maxBrowsers });
     if (model !== undefined) {
       if (typeof model !== 'string' || !/^[^\s/]+\/\S+$/.test(model)) throw new Error('model must be provider/model');
       config.model = model;
@@ -138,11 +139,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     const options = {};
     for (let i = 0; i < args.length; i++) {
       if (args[i] === '--uninstall') options.uninstall = true;
-      else if (['--config-dir', '--config', '--model', '--mode', '--announce-seconds'].includes(args[i])) {
+      else if (['--config-dir', '--config', '--model', '--mode', '--announce-seconds',
+        '--preview', '--cursor-color', '--second-cursor-color', '--max-browsers'].includes(args[i])) {
         const flag = args[i];
         const value = args[++i];
         if (!value || value.startsWith('--')) throw new Error(`${flag} needs a value`);
-        const key = { '--config-dir': 'configDir', '--config': 'configPath', '--model': 'model', '--mode': 'mode', '--announce-seconds': 'announceSeconds' }[flag];
+        const key = { '--config-dir': 'configDir', '--config': 'configPath', '--model': 'model', '--mode': 'mode',
+          '--announce-seconds': 'announceSeconds', '--preview': 'preview', '--cursor-color': 'cursorColor',
+          '--second-cursor-color': 'secondCursorColor', '--max-browsers': 'maxBrowsers' }[flag];
         options[key] = value;
       } else throw new Error(`unknown installer argument: ${args[i]}`);
     }

@@ -31,7 +31,7 @@ No npm install, driver, administrator account or .NET SDK is required for ordina
 
 | Installer option | What the agent gets |
 |---|---|
-| `-Mode BackgroundOnly` | Three MCP tools. List windows, operate one background window, stop the indicator. |
+| `-Mode BackgroundOnly` | Three MCP tools. List windows, operate background targets and stop control. |
 | `-Mode Both` | Background tools plus foreground control, OCR, screenshots, pointing and keyboard input. Default for new installs. |
 
 Extract the versioned ZIP from [Releases](https://github.com/datuloar/open-code-computer-use-win/releases/latest)
@@ -129,8 +129,24 @@ includes the target token and numbered page elements. Reuse the token to inspect
 fill fields, select options, click and verify changes. Stop with `computer_indicator` and
 `{"action":"stop"}`. Stopping closes the browser and removes its temporary profile.
 
+Know the field name? Add `"query":"Project note"` to the opening request. This filters
+labels before the agent sees the list. Use `inspect` on a returned ref to read its value.
+For long lists, repeat `tree` with the same filter and the returned `offset`.
+
 The isolated browser has no existing logins. Clipboard permissions and downloads are denied.
 Chromium windows bound by PID remain read-only. See [browser calls and limitations](docs/BACKGROUND.md#isolated-chrome-and-edge).
+
+### Run independent web tasks together
+
+One OpenCode server supports up to six isolated Chrome or Edge sessions. A single
+bar shows agent labels, countdowns and actions. Use `computer_background` with
+`{"action":"capacity","jobs":7}` before delegating seven independent jobs. Use
+`recommended` for the number of new sessions and `{"action":"sessions"}` for progress.
+Reserve a resource key for each write job. Stop closes your own browser.
+Physical ESC stops all of them. [Setup and examples](docs/BACKGROUND.md#parallel-browsers)
+
+Try `node test/paint-pair.mjs --watch` to see two scripted sessions draw on a shared
+web canvas. [Set cursor colors and control local previews](docs/BACKGROUND.md#see-where-each-agent-clicked).
 
 ## Work in a background Windows app
 

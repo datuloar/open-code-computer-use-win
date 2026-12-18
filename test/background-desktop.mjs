@@ -35,6 +35,11 @@ async function until(test, timeout = 12000) {
   throw new Error('test fixture timed out');
 }
 
+async function foreground(send) {
+  const state = await send('window-state');
+  return state.focused && state.foreground;
+}
+
 async function fixture(companion = false) {
   const dir = mkdtempSync(join(folder, companion ? 'foreground-' : 'target-'));
   const child = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'test', 'desktop-fixture.ps1'),
@@ -56,7 +61,13 @@ async function fixture(companion = false) {
     assert.ok(!response.error, response.error);
     return response;
   }
-  await until(async () => (await send('window-state')).focused);
+  const interactive = process.argv.includes('--interactive');
+  if (interactive) console.log('If Windows leaves the test window inactive, select its title bar once:', info.title);
+  await until(() => foreground(send), interactive ? 60000 : 12000)
+    .catch(error => {
+      if (error.message !== 'test fixture timed out') throw error;
+      assert.fail('Windows did not grant foreground to the test fixture: ' + (companion ? 'companion' : 'target'));
+    });
   return { ...info, send, dir };
 }
 
@@ -96,6 +107,7 @@ try {
   }
   const edit = ref('Test editor');
   const button = ref('Test action');
+  assert(await foreground(app.send), 'test fixture lost foreground before the refusal check');
   await bg('invoke', { ref: button }, /must stay in the background/);
   assert.ok(!indicatorIsUp());
   pass('reject a foreground target before starting control');
@@ -188,7 +200,7 @@ try {
   assert.ok(indicatorIsUp());
   await human.send('yield-focus');
   await app.send('take-focus');
-  await until(async () => (await app.send('window-state')).focused);
+  await until(() => foreground(app.send));
   await until(() => !indicatorIsUp() && !indicatorMode());
   await bg('append', { ref: edit, value: 'forbidden' }, /must stay in the background/);
   pass('switching back to the target closes the gate');
