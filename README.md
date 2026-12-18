@@ -14,6 +14,12 @@ or [open an isolated browser](#browse-without-taking-the-desktop).
 [Russian guide](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/README.ru.md) ·
 [Agent setup](docs/AGENT_SETUP.md) · [Diagnostics](docs/INSTALL.md#confirm-the-connection) · [MCP examples](docs/BACKGROUND.md) · [llms.txt](llms.txt)
 
+![Six parallel sessions on the OpenCode bar. Agent A clicks Save draft in Edge and agent B activates Run tests in Chrome.](docs/browser-work.png)
+
+**Six browser sessions, one status bar.** The two previews from this local test sit
+side by side here. On your desktop they appear in opposite bottom corners.
+[See two agents draw together](#two-agents-on-one-canvas).
+
 > **Try this in OpenCode**
 > In the inactive Draft editor, append “Reviewed” to the Notes field. Keep my current
 > window focused. Read the field back and stop. If background input fails, tell me.
@@ -145,8 +151,17 @@ bar shows agent labels, countdowns and actions. Use `computer_background` with
 Reserve a resource key for each write job. Stop closes your own browser.
 Physical ESC stops all of them. [Setup and examples](docs/BACKGROUND.md#parallel-browsers)
 
-Try `node test/paint-pair.mjs --watch` to see two scripted sessions draw on a shared
-web canvas. [Set cursor colors and control local previews](docs/BACKGROUND.md#see-where-each-agent-clicked).
+[Set cursor colors and control local previews](docs/BACKGROUND.md#see-where-each-agent-clicked).
+
+### Two agents on one canvas
+
+![Replay at 22 of 24 strokes. Agent A in Edge and agent B in Chrome draw pines on opposite shores of a lake at sunset.](docs/browser-paint.png)
+
+Agent A paints the sky and mountains in Edge. Agent B adds the lake and sailboat in Chrome.
+The replay follows all 24 strokes from a scripted run, 12 per browser. Your Windows pointer stays free.
+
+Run `node test/paint-pair.mjs --watch --english` with Edge and Chrome installed,
+then open the local address printed in the terminal. [How the demo works](docs/BACKGROUND.md#try-the-shared-painting-fixture).
 
 ## Work in a background Windows app
 

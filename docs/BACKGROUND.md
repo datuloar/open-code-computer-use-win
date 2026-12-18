@@ -110,13 +110,15 @@ not saved to disk or sent to the model. An explicit `capture` request still retu
 
 ### Try the shared painting fixture
 
-Run `node test/paint-pair.mjs --watch` and open the loopback address printed in the
-terminal. Two scripted sessions operate a local drawing app through the plugin hooks and
+Run `node test/paint-pair.mjs --watch --english` and open the local address printed in the
+terminal. Omit `--english` for the Russian viewer.
+
+Two scripted sessions operate a local drawing app through the plugin hooks and
 one MCP server. Each browser uses a fresh frame for each drag. The page records real mouse
 events and uses a different drawing tool for each step. After both strokes arrive, it
 merges the layers. No personal profiles or model provider are used.
 
-The test leaves `replay.html`, `strokes.json`, `canvas.png` and `report.json` in a new
+The test leaves `replay.html`, `strokes.json`, `poster.png`, `canvas.png` and `report.json` in a new
 `dist/paint-*` directory. The offline viewer replays the recorded coordinates at a readable
 pace and interpolates travel between strokes. It can pause, seek and export the canvas.
 This tests shared web content. Native Microsoft Paint still requires exclusive desktop input.

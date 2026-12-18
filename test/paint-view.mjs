@@ -1,8 +1,15 @@
 import { paint } from './paint-canvas.mjs';
 
-export function paintingPage(data, poster = false, live = false) {
-  return `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Закат над озером · Два агента</title>
+export function paintingPage(data, poster = false, live = false, english = false) {
+  const title = english ? 'Sunset on the lake' : 'Закат над озером';
+  const source = english ? ['Drawing replay', 'Shared canvas'] : ['Запись совместного рисования', 'Общий холст'];
+  const names = english
+    ? { sky: 'Sky', water: 'Lake', pine: 'Pine', shore: 'Shore', boat: 'Sailboat', birds: 'Birds', headland: 'Forest',
+      light: 'Reflection', peak: 'Peak', sun: 'Sun', cloud: 'Clouds', ridge: 'Mountain range' }
+    : { sky: 'Небо', water: 'Озеро', pine: 'Сосна', shore: 'Берег', boat: 'Парусник', birds: 'Птицы', headland: 'Лес',
+      light: 'Отражение', peak: 'Вершина', sun: 'Солнце', cloud: 'Облака', ridge: 'Горный хребет' };
+  return `<!doctype html><html lang="${english ? 'en' : 'ru'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} · ${english ? 'Two agents' : 'Два агента'}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#f6f4f0;background:#141517;font:15px "Segoe UI",sans-serif}main{width:min(1080px,96vw,calc((100vh - 156px)*1.742));min-width:min(96vw,640px);margin:0 auto}
 header,footer,.agent,.tools{display:flex;align-items:center}header{justify-content:space-between;min-height:84px;gap:14px}
@@ -15,26 +22,26 @@ canvas{display:block;width:100%;height:auto}.pointer{position:absolute;filter:dr
 footer{gap:18px;padding:18px 0;color:#c5c6cf}button,select{cursor:pointer;font:600 14px "Segoe UI";border:1px solid #46474d;color:inherit;background:#26272b;border-radius:9px;height:37px;padding:0 14px}button:hover,select:hover{background:#383941}#play{min-width:108px;background:#f3f0e9;color:#171719}input{flex:1;min-width:0;accent-color:#e4ccff;cursor:pointer}output{font:14px Consolas,monospace;white-space:nowrap}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #b6e4ff;outline-offset:3px}
 @media(max-width:740px){header{flex-wrap:wrap;padding:16px 0}.tools{gap:15px}.agent{min-width:0;font-size:14px}.agent i{line-height:24px;width:24px}footer{gap:9px;flex-wrap:wrap}#progress{flex-basis:100%;order:-1}#play{min-width:88px}button,select{padding:0 9px}.pointer b{display:none}.pointer svg{width:16px}}
 </style>
-<main><header><div><h1>Закат над озером</h1><small id="source">${live ? 'Общий холст' : 'Запись совместного рисования'}</small></div><div class="tools" id="agents"></div></header>
-<div class="art"><canvas width="1080" height="620" aria-label="Горы и парусник на закате"></canvas></div>
-<footer><button id="play">Пауза</button><input id="progress" type="range" min="0" max="1200" value="0" aria-label="Ход рисования"><output></output><select id="speed" aria-label="Скорость"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="save">Скачать PNG</button></footer></main>
+<main><header><div><h1>${title}</h1><small id="source">${source[live ? 1 : 0]}</small></div><div class="tools" id="agents"></div></header>
+<div class="art"><canvas width="1080" height="620" aria-label="${english ? 'Mountains and a sailboat at sunset' : 'Горы и парусник на закате'}"></canvas></div>
+<footer><button id="play">${english ? 'Pause' : 'Пауза'}</button><input id="progress" type="range" min="0" max="1200" value="0" aria-label="${english ? 'Drawing progress' : 'Ход рисования'}"><output></output><select id="speed" aria-label="${english ? 'Speed' : 'Скорость'}"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="save">${english ? 'Save PNG' : 'Скачать PNG'}</button></footer></main>
 <script>
 ${paint.toString()}
 const record=${JSON.stringify(data).replaceAll('<', '\\u003c')};
 const live=${live},poster=${poster};
-const names={sky:'Небо',water:'Озеро',pine:'Сосна',shore:'Берег',boat:'Парусник',birds:'Птицы',headland:'Лес',light:'Отражение',peak:'Вершина',sun:'Солнце',cloud:'Облака',ridge:'Горный хребет'};
+const names=${JSON.stringify(names)};
 const art=document.querySelector('.art'),canvas=document.querySelector('canvas'),out=document.querySelector('output');
 const player=document.querySelector('#play'),speed=document.querySelector('#speed'),slider=document.querySelector('#progress');
 const brushes=record.labels.map((name,i)=>{
   const el=document.createElement('div'), label=document.createElement('div');
   el.className='pointer '+name.toLowerCase();
-  el.innerHTML='<svg viewBox="-2 -2 26 30"><path d="M0 0 21 15 11 16 5 25Z"/></svg><b>Агент '+name+'</b>';
+  el.innerHTML='<svg viewBox="-2 -2 26 30"><path d="M0 0 21 15 11 16 5 25Z"/></svg><b>${english ? 'Agent' : 'Агент'} '+name+'</b>';
   label.className='agent '+name.toLowerCase();
   label.innerHTML='<i>'+name+'</i><div>'+(i?'Chrome':'Edge')+'<small></small></div>';
   art.appendChild(el);document.querySelector('#agents').appendChild(label);
   return {el,caption:label.querySelector('small')};
 });
-let time=poster?record.rounds.length-.24:0,running=!poster&&!live,start=performance.now(),previous=-1;
+let time=poster?record.rounds.length-.56:0,running=!poster&&!live,start=performance.now(),previous=-1;
 function draw(t) {
   const end=record.rounds.length;
   t=Math.min(t,end);
@@ -44,9 +51,9 @@ function draw(t) {
   if(previous!==marks.length){paint(canvas,marks);previous=marks.length}
   brushes.forEach(({el,caption},k)=>{
     el.hidden=i<0||t===end;
-    if(i<0){caption.textContent='Ожидание';return}
+    if(i<0){caption.textContent='${english ? 'Waiting' : 'Ожидание'}';return}
     const mark=record.rounds[i][k], path=mark.path;
-    caption.textContent=t===end?'Готово':names[mark.tool];
+    caption.textContent=t===end?'${english ? 'Done' : 'Готово'}':names[mark.tool];
     const p=Math.max(0,Math.min(1,(f-.22)/.6))*(path.length-1);
     let from=path[Math.floor(p)],to=path[Math.ceil(p)],a=p%1;
     if(f<.22&&i>0){from=record.rounds[i-1][k].path.at(-1);to=path[0];a=f/.22;a=a*a*(3-2*a)}
@@ -57,7 +64,7 @@ function draw(t) {
   });
   out.textContent=marks.length+' / '+(record.total*2);
   slider.value=t*100;
-  player.textContent=running?'Пауза':t>=end?'Сначала':'Продолжить';
+  player.textContent=running?'${english ? 'Pause' : 'Пауза'}':t>=end?'${english ? 'Replay' : 'Сначала'}':'${english ? 'Resume' : 'Продолжить'}';
 }
 function tick(now) {
   if(running) {

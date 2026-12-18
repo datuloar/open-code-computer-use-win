@@ -14,6 +14,7 @@ mkdirSync(join(root, 'dist'), { recursive: true });
 const folder = mkdtempSync(join(root, 'dist', 'paint-'));
 const prefix = '/' + randomUUID() + '/';
 const record = { total: plan.length, labels: ['A', 'B'], rounds: [] };
+const viewer = (poster, live) => paintingPage(record, poster, live, process.argv.includes('--english'));
 const report = { status: 'running', strokes: 0 };
 const save = () => writeFileSync(join(folder, 'report.json'), JSON.stringify(report, null, 2));
 save();
@@ -47,8 +48,8 @@ const http = createServer(async (req, res) => {
       if (page === 'record') { res.end(JSON.stringify(record)); return; }
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       if (page === '0' || page === '1') res.end(app(page));
-      else if (page === 'poster') res.end(paintingPage(record, true));
-      else if (!page) res.end(paintingPage(record, false, true));
+      else if (page === 'poster') res.end(viewer(true));
+      else if (!page) res.end(viewer(false, true));
       else res.writeHead(404).end();
       return;
     }
@@ -117,7 +118,7 @@ try {
   assert.equal(report.strokes, plan.length * 2);
   await both((id, side) => tool(side, 'capture'));
   writeFileSync(join(folder, 'canvas.png'), frames.get('edge'));
-  writeFileSync(join(folder, 'replay.html'), paintingPage(record));
+  writeFileSync(join(folder, 'replay.html'), viewer());
   writeFileSync(join(folder, 'strokes.json'), JSON.stringify(record, null, 2));
   assert(frames.get('edge').equals(frames.get('chrome')), 'agents disagree on final pixels');
   await client.call('chrome', 'stop');
