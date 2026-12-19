@@ -112,7 +112,8 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
   for (const [path, data] of files) {
     const target = join(directory, path);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, data);
+    const executable = path === 'mac-opencode' || /\.(?:command|sh)$/.test(path);
+    writeFileSync(target, data, {mode:executable ? 0o755 : 0o644});
   }
   writeFileSync(join(directory, manifestName), `${JSON.stringify({ schemaVersion: 1, name: 'opencode-computer-use', version: manifest.version,
     generatedAt: new Date().toISOString(), ...(repository ? { repository } : {}), files: inventory }, null, 2)}\n`);

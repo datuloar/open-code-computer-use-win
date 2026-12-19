@@ -1,6 +1,6 @@
 import { frameMessage, decoder, extensionId } from '../src/tab-protocol.js';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -50,26 +50,26 @@ function* steps(id) {
     const before=yield tool('windows');
     assert(before.trusted && before.frontmostPID!==pid,'Need inactive fixture and AX access');
     if(id==='native'){
-    const binding=yield tool('background',{action:'bind',pid});
-    const box=binding.elements.find(e=>e.role==='AXCheckBox');
-    const target=binding.target;
-    if(box){
-      assert(!box.checked);
-      yield tool('background',{action:'toggle',target,ref:box.ref});
-      const updated=yield tool('background',{action:'tree',target});
-      assert(updated.elements.find(e=>e.role==='AXCheckBox')?.checked);
-    }else console.log('No AX checkbox. Verify window capture independently');
-    const windows=yield tool('vision',{action:'list',target});
-    assert.equal(windows.windows.length,1);
-    const window=windows.windows[0].id;
-    const shot=yield tool('vision',{action:'capture',target,window});
-    assert(shot.frame);
-    const ocr=yield tool('vision',{action:'ocr',target,window});
-    assert(JSON.stringify(ocr).includes('Window Test 472'),'Window OCR mismatch');
-    console.log('Verified inactive window capture and OCR');
-    yield tool('indicator',{action:'stop'});
-    assert(box,'Missing background checkbox');
-    return;
+      const binding=yield tool('background',{action:'bind',pid});
+      const box=binding.elements.find(e=>e.role==='AXCheckBox');
+      const target=binding.target;
+      if(box){
+        assert(!box.checked);
+        yield tool('background',{action:'toggle',target,ref:box.ref});
+        const updated=yield tool('background',{action:'tree',target});
+        assert(updated.elements.find(e=>e.role==='AXCheckBox')?.checked);
+      }else console.log('No AX checkbox. Verify window capture independently');
+      const windows=yield tool('vision',{action:'list',target});
+      assert.equal(windows.windows.length,1);
+      const window=windows.windows[0].id;
+      const shot=yield tool('vision',{action:'capture',target,window});
+      assert(shot.frame);
+      const ocr=yield tool('vision',{action:'ocr',target,window});
+      assert(JSON.stringify(ocr).includes('Window Test 472'),'Window OCR mismatch');
+      console.log('Verified inactive window capture and OCR');
+      yield tool('indicator',{action:'stop'});
+      assert(box,'Missing background checkbox');
+      return;
     }
     assert((yield tool('focus',{pid})).focused);
     const tree=yield tool('ui_tree',{pid,depth:8});
@@ -318,11 +318,11 @@ async function scenario(id) {
     assert(complete, 'Did not finish OpenCode tool calls');
     console.log('PASS', id);
   } finally {
-    if((id==='native'||id==='foreground') && fixture?.exitCode===null && !fixture.signalCode){if(fixture.nativePID>1) {
-        const path=spawnSync('/bin/ps',['-p',String(fixture.nativePID),'-o','comm='],{encoding:'utf8'}).stdout.trim();
-        if(path===join(folder,'OpenCode Fixture.app/Contents/MacOS/fixture'))process.kill(fixture.nativePID);
-      }
-      fixture.kill();await once(fixture,'close')}
+    if((id==='native'||id==='foreground') && fixture?.exitCode===null && !fixture.signalCode){
+      const closed=once(fixture,'close');
+      writeFileSync(join(folder,'fixture.pid.close'),'');
+      await closed;
+    }
     host?.stdin.end();
     clearTimeout(timer);
     clearTimeout(force);

@@ -38,12 +38,16 @@ class FixtureDelegate:NSObject, NSApplicationDelegate {
     fixtureWindow.setAccessibilityRole(.window)
     fixtureWindow.setAccessibilityTitle("OpenCode fixture")
     fixtureWindow.makeKeyAndOrderFront(nil)
-    NSApp.activate(ignoringOtherApps:true)
+    NSApp.activate()
     DispatchQueue.main.asyncAfter(deadline:.now()+0.5) {
         if NSApp.isActive { NSApp.hide(nil); NSApp.unhideWithoutActivation() }
     }
     if CommandLine.arguments.count == 2 {
-        try? String(getpid()).write(toFile:CommandLine.arguments[1],atomically:true,encoding:.utf8)
+        let path = CommandLine.arguments[1]
+        try? String(getpid()).write(toFile:path,atomically:true,encoding:.utf8)
+        Timer.scheduledTimer(withTimeInterval:0.2,repeats:true){_ in
+            if FileManager.default.fileExists(atPath:path+".close") {exit(0)}
+        }
     }
 }
 }
