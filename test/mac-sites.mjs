@@ -29,19 +29,30 @@ function select(tree, role, label) {
   return matches[0];
 }
 
-function* steps(id) {
-  const page = yield { action: 'open', url: sites[id] };
-  if (id === '5') {
+function* searchWikipedia(page,session) {
     const ref = select(page, 'Edit', /Search Wikipedia|Поиск/i);
-    const result = yield { action: 'set', ref, value: 'MacBook' };
+    const result = yield { session, action: 'set', ref, value: 'MacBook' };
     assert.match(result.text, /VERIFIED/);
-    const tree = yield { action: 'tree' };
-    yield { action: 'click', ref: select(tree, 'Button', /^(Search|Поиск)$/i) };
-    const article = yield { action: 'read' };
+    const tree = yield { session, action: 'tree' };
+    yield { session, action: 'click', ref: select(tree, 'Button', /^(Search|Поиск)$/i) };
+    const article = yield { session, action: 'read' };
     assert.match(article.url, /^https:\/\/[a-z-]+\.wikipedia\.org\/wiki\/MacBook\/?$/i);
     assert.match(article.title, /MacBook/i);
     console.log('Article', article.title);
-  } else if (id === '6') {
+}
+
+function* steps(id) {
+  if (id === '5') {
+    const {session} = yield {tool:'computer_session',action:'open'};
+    assert(session);
+    const article = yield {action:'open',session,url:sites[id]};
+    yield* searchWikipedia(article,session);
+    assert((yield {action:'close',session}).closed);
+    assert((yield {tool:'computer_session',action:'close',session}).closed);
+    return;
+  }
+  const page = yield { action: 'open', url: sites[id] };
+  if (id === '6') {
     const password = select(page, 'Edit', /^Password$/);
     const field = yield { action: 'inspect', ref: password };
     const info = JSON.parse(field.text);
@@ -117,7 +128,9 @@ async function scenario(id) {
       }
     } catch (err) { failure = err; }
     const token = randomUUID();
-    const call = { id: token, type: 'function', function: { name: 'computer_browser', arguments: JSON.stringify(task) } };
+    const {tool = 'computer_browser', ...args} = task || {};
+    if (id === '5' && previous) args._cu = randomUUID().replaceAll('-','');
+    const call = { id: token, type: 'function', function: { name: tool, arguments: JSON.stringify(args) } };
     if (task) previous = token;
     const delta = task ? { role:'assistant', tool_calls:[{ index:0,...call }] } : { role:'assistant', content:'Fixture finished.' };
     response.writeHead(200, { 'Content-Type':'text/event-stream' });

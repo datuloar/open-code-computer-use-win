@@ -16,7 +16,13 @@ try {
   assert.notEqual(left.id,right.id);
   assert.equal((await bind('first')).id,left.id);
   assert.equal(left.kind(),'mac');
-  await assert.rejects(bind('first','computer_browser',{_cu:right.id}),/Invalid/);
+  const injected={_cu:right.id,session:'browser-session'};
+  const bound=await bind('first','computer_browser',injected);
+  assert.equal(bound.id,left.id);
+  assert.equal(injected.session,'browser-session');
+  await hooks['tool.execute.after']({tool:'computer_browser',args:injected});
+  assert(!Object.hasOwn(injected,'_cu'));
+  await assert.rejects(bind('','computer_browser',{_cu:right.id}),/Missing/);
   await hooks.event({event:{type:'session.idle',properties:{sessionID:'first'}}});
   assert.equal(left.kind(),'');
   assert.equal(right.kind(),'mac');

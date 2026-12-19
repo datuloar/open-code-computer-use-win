@@ -20,12 +20,13 @@ export function macHooks(node) {
     async 'tool.execute.before'(input,output) {
       const id = input.sessionID;
       if (!input.tool.startsWith('computer_')) return release(id);
-      if (!id || Object.hasOwn(output.args,'_cu')) throw Error('Invalid OpenCode session');
+      if (!id) throw Error('Missing OpenCode session ID');
+      output.args ??= {};
       if (!leases.has(id)) leases.set(id,ControlLease.create(owner,'mac'));
       output.args._cu = leases.get(id).id;
     },
     async 'tool.execute.after'(input) {
-      if(input.args)delete input.args._cu;
+      if(input.tool?.startsWith('computer_') && input.args)delete input.args._cu;
     },
     async event({event}) {
       const info = event.properties?.info;
