@@ -16,7 +16,15 @@ func fail(_ message:String) -> Never {
     exit(1)
 }
 func focused()->pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1 }
-func escaped()->Bool { CGEventSource.keyState(.combinedSessionState,key:53) }
+nonisolated(unsafe) var cancelled:sig_atomic_t = 0
+signal(SIGTERM) { _ in cancelled = 1 }
+func escaped()->Bool {
+    if cancelled != 0 {return true}
+    let fm = FileManager.default
+    let root = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/OpenCodeComputerUse")
+    return CGEventSource.keyState(.combinedSessionState,key:53) ||
+        ["human-stop","human-pause"].contains { fm.fileExists(atPath:root.appendingPathComponent($0).path) }
+}
 func check(_ r:Request)->Bool {
     guard r.pid > 1, focused() > 0, focused() != r.pid, !escaped(),
           let owner=NSRunningApplication(processIdentifier:r.pid), !owner.isHidden, !owner.isTerminated,
@@ -48,6 +56,8 @@ if CommandLine.arguments.contains("--status"){
     print("{\"postEvents\":\(CGPreflightPostEventAccess()),\"screen\":\(CGPreflightScreenCaptureAccess())}")
     exit(0)
 }
+// Initialize the WindowServer connection before querying AX or capturing pixels.
+NSApplication.shared.setActivationPolicy(.accessory)
 guard let r=try? JSONDecoder().decode(Request.self,from:FileHandle.standardInput.readDataToEndOfFile()) else {fail("Invalid request")}
 if CommandLine.arguments.contains("--selftest"){
     guard let p=point(r,4,7),p==CGPoint(x:r.x+4,y:r.y+7),
@@ -62,7 +72,7 @@ let before=focused()
 guard CGPreflightPostEventAccess() else {fail("macOS has not granted event posting to this launcher")}
 guard check(r) else {fail("Need one unchanged, visible, inactive window. Check screen permission and Escape.")}
 if r.action=="key" {
-    let keys:[String:CGKeyCode]=["Left":123,"Right":124,"Up":126,"Down":125,"Space":49,"Tab":48,"Enter":36,"Escape":53]
+    let keys:[String:CGKeyCode]=["Left":123,"Right":124,"Up":126,"Down":125,"Space":49,"Tab":48,"Enter":36,"Escape":53,"PageUp":116,"PageDown":121,"Home":115,"End":119]
     guard let code=keys[r.key ?? ""],let down=CGEvent(keyboardEventSource:nil,virtualKey:code,keyDown:true),
           let up=CGEvent(keyboardEventSource:nil,virtualKey:code,keyDown:false) else {fail("Unsupported key")}
     down.flags=[];up.flags=[]

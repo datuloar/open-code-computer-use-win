@@ -11,3 +11,6 @@ await import('./backend.test.mjs');
 await import('./opencode.test.mjs');
 await import('./package-opencode.test.mjs');
 await import('./mac-stop.test.mjs');
+await import('./mac-tabs.test.mjs');
+await import('./mac-foreground.test.mjs');
+await import('./mac-preview.mjs');

@@ -14,7 +14,8 @@ const tool=(name,args={})=>rpc('tools/call',{name,arguments:args});
 const data=r=>{assert(!r.isError,r.content[0].text);return JSON.parse(r.content[0].text)};
 try{
   await rpc('initialize');
-  assert.deepEqual((await rpc('tools/list')).tools.map(t=>t.name).sort(),['background','browser','indicator','input','session','unity','vision','windows']);
+  const names=(await rpc('tools/list')).tools.map(t=>t.name);
+  for(const name of ['background','browser','indicator','input','session','vision','windows','click','drag','focus','see','screenshot','wait'])assert(names.includes(name));
   const a=data(await tool('windows'));
   console.log('apps',a.apps.length,'trusted',a.trusted);
   assert(a.trusted);

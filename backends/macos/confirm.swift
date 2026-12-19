@@ -5,24 +5,30 @@ let fm = FileManager.default
 let directory = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/OpenCodeComputerUse")
 try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 let marker = directory.appendingPathComponent("human-stop")
+let pauseMarker = directory.appendingPathComponent("human-pause")
+let proof = directory.appendingPathComponent("tab-\(getpid())")
+atexit { unlink(proof.path) }
 let args = CommandLine.arguments
 if args.dropFirst().first == "resume" {
     guard isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 else { exit(1) }
     print("Type RESUME to permit a new countdown.")
     guard readLine() == "RESUME" else { exit(1) }
     if fm.fileExists(atPath: marker.path) { try fm.removeItem(at: marker) }
+    if fm.fileExists(atPath: pauseMarker.path) { try fm.removeItem(at: pauseMarker) }
     print("Ready for a new session.")
     exit(0)
 }
 guard args.count == 3, let seconds = Int(args[1]), (0...30).contains(seconds),
-      let pid = Int32(args[2]), pid >= 0 else { exit(1) }
+      let pid = Int32(args[2]), pid >= -1 else { exit(1) }
 func locked() -> Bool { fm.fileExists(atPath: marker.path) }
-func stopByUser() -> Never {
+@Sendable func stopByUser() -> Never {
     let fd = open(marker.path, O_CREAT | O_EXCL | O_WRONLY, 0o600)
     if fd >= 0 { close(fd) }
+    unlink(pauseMarker.path)
     exit(42)
 }
 if locked() { exit(42) }
+if (CGSessionCopyCurrentDictionary() as? [String:Any])?["CGSSessionScreenIsLocked"] as? Bool == true {exit(47)}
 @Sendable func claim(_ name:String, _ mode:Int32) -> Bool {
     let fd = open(directory.appendingPathComponent(name).path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
     guard fd >= 0 else { return false }
@@ -72,15 +78,60 @@ var announced = false
 var last = launch
 func escape() -> Bool { CGEventSource.keyState(.combinedSessionState,key:53) }
 func validTarget() -> Bool {
-    if pid == 0 {return true}
+    if pid <= 1 {return true}
     guard let current = NSWorkspace.shared.frontmostApplication,
           let target = NSRunningApplication(processIdentifier:pid) else {return false}
     return current.processIdentifier != pid && !target.isTerminated
 }
+// One non-activating prompt for all sessions. Losing the owner leaves
+// the pause in place until explicit recovery. No timeout resumes input.
+var paused = false
+var disconnected = false
+var prompt: NSPanel?
+var lastEscape = -Double.infinity
+var held = false
+class Decision:NSObject {
+    @objc func resumeControl() {
+        guard !locked(), prompt != nil else {return}
+        prompt?.orderOut(nil)
+        prompt = nil
+        last = ProcessInfo.processInfo.systemUptime
+        unlink(pauseMarker.path)
+    }
+}
+let decision = Decision()
+@MainActor func pauseForEscape() {
+    let now = ProcessInfo.processInfo.systemUptime
+    guard now-lastEscape > 0.5 else {return}
+    lastEscape = now
+    let fd = open(pauseMarker.path, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+    guard fd >= 0 else {
+        if errno != EEXIST {stopByUser()}
+        return
+    }
+    close(fd)
+    let p = NSPanel(contentRect:NSRect(x:area.midX-193,y:area.midY-70,width:386,height:140),
+        styleMask:[.titled,.nonactivatingPanel],backing:.buffered,defer:false)
+    p.title = NSLocalizedString("OpenCode · Esc",comment:"")
+    p.level = .statusBar
+    p.hidesOnDeactivate = false
+    p.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+    let ru = Locale.preferredLanguages.first?.hasPrefix("ru") == true
+    let text = NSTextField(wrappingLabelWithString:ru ? "Управление приостановлено. Остановить все сессии OpenCode?" : "Control paused. Stop all OpenCode sessions?")
+    text.frame = NSRect(x:22,y:66,width:340,height:49)
+    text.font = .systemFont(ofSize:15,weight:.medium)
+    let resume = NSButton(title:ru ? "Продолжить" : "Continue",target:decision,action:#selector(Decision.resumeControl))
+    let stop = NSButton(title:ru ? "Остановить" : "Stop",target:actions,action:#selector(Actions.stop))
+    resume.frame = NSRect(x:78,y:16,width:136,height:34)
+    stop.frame = NSRect(x:218,y:16,width:146,height:34)
+    for child in [text,resume,stop] {p.contentView?.addSubview(child)}
+    prompt = p
+    p.orderFrontRegardless()
+}
 var hotkey: EventHotKeyRef?
 var keyEvent = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
 let events = GetApplicationEventTarget()
-guard InstallEventHandler(events, { _, _, _ in stopByUser() }, 1, &keyEvent, nil, nil) == noErr else {exit(46)}
+guard InstallEventHandler(events, { _, _, _ in DispatchQueue.main.async { pauseForEscape() }; return noErr }, 1, &keyEvent, nil, nil) == noErr else {exit(46)}
 func ensureHotkey() {
     if hotkey != nil {return}
     if !claim("escape",LOCK_EX) {return}
@@ -96,16 +147,45 @@ DispatchQueue.global().async {
             pending = true
         }
     }
-    exit(0)
+    DispatchQueue.main.async {
+        if prompt == nil {exit(0)}
+        disconnected = true
+        unlink(proof.path)
+        panel.orderOut(nil)
+    }
 }
 panel.orderFrontRegardless()
 Timer.scheduledTimer(withTimeInterval:0.02,repeats:true){_ in
     let now = ProcessInfo.processInfo.systemUptime
+    if disconnected {
+        if prompt == nil || locked() || !fm.fileExists(atPath:pauseMarker.path) {exit(0)}
+        return
+    }
     ensureHotkey()
-    if escape() {stopByUser()}
+    let down = escape()
+    if down && !held {DispatchQueue.main.async {pauseForEscape()}}
+    held = down
     if locked(){exit(42)}
+    if fm.fileExists(atPath:pauseMarker.path) {
+        if !paused {
+            paused = true
+            print("PAUSED")
+            fflush(stdout)
+        }
+        status.stringValue = "OpenCode  ·  Paused"
+        status.textColor = .systemOrange
+        last = now
+        if !announced {visible = nil}
+        return
+    }
+    if paused {
+        print("CONTINUED")
+        fflush(stdout)
+        paused = false
+    }
     if !validTarget() || now-last > 90 {exit(44)}
     guard panel.occlusionState.contains(.visible) else {
+        if (CGSessionCopyCurrentDictionary() as? [String:Any])?["CGSSessionScreenIsLocked"] as? Bool == true {exit(47)}
         if announced || now-launch > 5 {exit(45)}
         visible = nil
         return
@@ -113,10 +193,17 @@ Timer.scheduledTimer(withTimeInterval:0.02,repeats:true){_ in
     if visible == nil { visible = now }
     let remaining = Int(ceil(Double(seconds)-(now-visible!)))
     status.textColor = remaining > 0 ? .systemOrange : .systemGreen
-    status.stringValue = remaining > 0 ? "OpenCode  ·  Starting in \(remaining) s" : "OpenCode  ·  Active"
+    let agent = pid == 0 ? "OpenCode " + String("ABCDEF".dropFirst(slot).prefix(1)) : "OpenCode"
+    status.stringValue = remaining > 0 ? "\(agent)  ·  Starting in \(remaining) s" : "\(agent)  ·  Active"
     if remaining <= 0 && pending {
         announced = true
         pending = false
+        if pid == -1 {
+            guard detail.stringValue.hasPrefix("Shared tab") else {exit(45)}
+            do {try String(getppid()).write(to:proof,atomically:true,encoding:.utf8)}
+            catch {exit(45)}
+        }
+        print("SLOT \(slot)")
         print("READY")
         fflush(stdout)
     }

@@ -20,3 +20,5 @@ backends/macos/*.app/
 backends/macos/confirm
 backends/macos/vision
 backends/macos/input
+backends/macos/preview
+backends/macos/foreground

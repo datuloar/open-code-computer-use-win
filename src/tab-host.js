@@ -7,7 +7,10 @@ import { backgroundCli, isBrowserTarget, tabOrigin } from './background.js';
 import { tabActions } from './extension/tab-policy.js';
 import { channelName, decoder, extensionId, frameMessage, slotName, slots, slotTime } from './tab-protocol.js';
 
-if (process.platform !== 'win32' || process.argv[2] !== 'chrome-extension://' + extensionId + '/') process.exit(1);
+const mac = process.platform === 'darwin';
+const guard = mac && (await import('./tab-mac-guard.js')).macTabGuard;
+let checkMac;
+if ((!mac && process.platform !== 'win32') || process.argv[2] !== 'chrome-extension://' + extensionId + '/') process.exit(1);
 const nonce = randomBytes(32).toString('hex');
 let browser, file, client, server, target, pending, serial = 0;
 let timeout = setTimeout(stop, slotTime);
@@ -20,12 +23,13 @@ function unpublish() {
 
 function stop() {
   unpublish();
+  if (mac && server?.listening) server.close();
   client?.destroy();
   process.exit(0);
 }
 
-function check() {
-  try { requireIndicator(target); } catch { stop(); }
+function check(monitor = false) {
+  try { if (mac) checkMac(monitor); else requireIndicator(target); } catch { stop(); }
 }
 
 function receive(message) {
@@ -37,7 +41,8 @@ function receive(message) {
         message.task.action !== 'tree') return stop();
     target = message.target;
     process.env.OPENCODE_CU_OWNER = message.owner;
-    setInterval(check, 150).unref();
+    if (mac) checkMac = guard(message.owner);
+    setInterval(() => check(true), 150).unref();
   }
   if (message.owner !== process.env.OPENCODE_CU_OWNER || message.target !== target ||
       message.task.target !== target || !tabActions.has(message.task.action))

@@ -1,3 +1,4 @@
+import { checkHumanStop } from './mac-indicator.js';
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir, freemem } from 'node:os';
@@ -6,12 +7,22 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { BrowserSession } from './browser-session.js';
 import { ChromiumPipe } from './chromium-pipe.js';
 import { BrowserCapacity, browserBudget, browserLimit } from './browser-capacity.js';
-import { browserUrl, checkReference } from './background.js';
+import { MacPreview } from './mac-preview.js';
+import { browserUrl, backgroundCli } from './background.js';
 
 const slots = new Map();
 
-function macBudget(capacity) {
-  const budget = capacity.measure(slots);
+export async function macCapacity(jobs) {
+  if (jobs !== undefined && (!Number.isInteger(jobs) || jobs < 1 || jobs > 2147483647)) throw Error('Invalid jobs');
+  const capacity = new BrowserCapacity();
+  try {
+    await capacity.firstSample;
+    return macBudget(capacity, jobs);
+  } finally { capacity.close(); }
+}
+
+function macBudget(capacity,jobs) {
+  const budget = capacity.measure(slots,undefined,jobs);
   if (budget.reason !== 'memory' || process.platform !== 'darwin') return budget;
   try {
     const vm = execFileSync('/usr/bin/vm_stat',[],{encoding:'utf8',timeout:1000});
@@ -23,7 +34,7 @@ function macBudget(capacity) {
     if (pressure !== '1') return budget;
     const fraction = slots.size === 0 ? 2/3 : 1/2;
     const cache = Math.min(inactive, Math.max(0, backed - speculative)) * size * fraction;
-    return browserBudget({limit:browserLimit(), threads:capacity.previous.threads,
+    return browserBudget({jobs,limit:browserLimit(), threads:capacity.previous.threads,
       freeGiB:(freemem()+cache)/2**30, busy:capacity.busy, active:slots.size,
       starting:[...slots.values()].filter(slot=>!slot.started).length});
   } catch { return budget; }
@@ -31,7 +42,9 @@ function macBudget(capacity) {
 
 class MacPipe extends ChromiumPipe {
   async start() {
-    const exe = ['Google Chrome', 'Microsoft Edge', 'Chromium']
+    const engine = this.engine;
+    const names = {chrome:'Google Chrome', edge:'Microsoft Edge', chromium:'Chromium'};
+    const exe = (engine === 'auto' ? Object.values(names) : [names[engine]])
       .map(name => `/Applications/${name}.app/Contents/MacOS/${name}`).find(path => existsSync(path));
     if (!exe) throw Error('Install Chrome, Edge or Chromium in /Applications');
     this.base = realpathSync(tmpdir());
@@ -116,14 +129,37 @@ async function readPage(session,signal) {
   return result.value;
 }
 
+// Match the Windows field limits and frame/ref rules before any input.
+export function browserTask({action,url,ref,value,query,offset,frame,x,y,toX,toY}, target) {
+  const opening = action === 'open';
+  if (action === 'open') action = 'navigate';
+  if (action === 'click' && ref !== undefined) action = 'invoke';
+  if (!['navigate','tree','inspect','capture','click','drag','set','append','toggle',
+        'select','invoke','expand','collapse','scroll','key'].includes(action))
+    throw Error('Unknown browser action');
+  const task = {action};
+  for (const [key,arg] of Object.entries({url,ref,value,query,offset,frame,x,y,to_x:toX,to_y:toY})) {
+    if (arg === undefined) continue;
+    if (['x','y','to_x','to_y','offset'].includes(key)) {
+      if (!Number.isInteger(arg) || arg < 0 || arg >= (key==='offset' ? 3000 : key.endsWith('x') ? 1280 : 800))
+        throw Error('Invalid ' + key);
+    } else if (typeof arg !== 'string') throw Error('Invalid ' + key);
+    task[key] = arg;
+  }
+  backgroundCli(opening ? {...task,action:'chrome'} : {...task,target});
+  return task;
+}
+
 export class MacBrowser {
   labels = new Map();
+  preview = new MacPreview();
 
   label(ref) {
     return this.labels.get(ref) || 'Control';
   }
 
-  async start(signal) {
+  async start(signal, engine = 'auto') {
+    if (!['auto','chrome','edge','chromium'].includes(engine)) throw Error('Invalid browser engine');
     if (this.session) throw Error('Browser already open');
     const capacity = new BrowserCapacity();
     try {
@@ -131,8 +167,13 @@ export class MacBrowser {
       const budget = macBudget(capacity);
       if (!budget.additional) throw Error('Browser capacity unavailable: ' + budget.reason);
       this.check();
+      const used = new Set([...slots.values()].map(s => s.slot));
+      this.slot = [0,1,2,3,4,5].find(i => !used.has(i));
       slots.set(this, this);
-      this.session = new BrowserSession('chrome', undefined, new MacPipe(), {
+      const pipe = new MacPipe();
+      pipe.engine = engine;
+      this.session = new BrowserSession(engine === 'edge' ? 'edge' : 'chrome', undefined, pipe, {
+        preview: (_, ...args) => this.preview.show(this.displaySlot ?? this.slot, ...args),
         check: () => this.check(),
         ready: () => this.busy ? 'READY' : 'STOP',
         release: () => slots.delete(this)
@@ -143,11 +184,12 @@ export class MacBrowser {
   }
 
   check() {
+    checkHumanStop(!this.busy);
     if (this.closed) throw Error('Browser session closed');
     this.signal?.throwIfAborted();
   }
 
-  async run({action,url,ref,value,signal,query,offset}) {
+  async run({action,url,ref,value,signal,query,offset,engine,frame,x,y,toX,toY}) {
     if (this.busy) throw Error('Browser busy');
     this.busy = true;
     this.signal = signal;
@@ -159,34 +201,20 @@ export class MacBrowser {
         if (!this.started) throw Error('Open a browser first');
         return await readPage(this.session,signal);
       }
-      const task = {action};
-      if (action === 'open' || action === 'navigate') {
-        task.url = browserUrl(url);
-        task.action = 'navigate';
-        if (action === 'open') await this.start(signal);
-      } else if (action === 'tree') {
-        if (offset !== undefined && (!Number.isInteger(offset) || offset < 0 || offset > 2999)) throw Error('Invalid offset');
-        if (query !== undefined && typeof query !== 'string') throw Error('Invalid query');
-        Object.assign(task,{query,offset});
-      } else if (['set','click','inspect'].includes(action)) {
-        task.ref = checkReference(ref);
-        if (action === 'click') task.action = 'invoke';
-        if (action === 'set') {
-          if (typeof value !== 'string' || value.length > 2000) throw Error('Expected up to 2000 characters');
-          task.value = value;
-        }
-      } else throw Error('Unknown browser action');
-      if (!this.started) throw Error('Open a browser first');
+      if (action !== 'open' && !this.started) throw Error('Open a browser first');
+      const task = browserTask({action,url,ref,value,query,offset,frame,x,y,toX,toY}, this.session?.target);
+      if (action === 'open') await this.start(signal, engine);
       const result = await this.session.run(task,signal);
       this.check();
       const output=result.content[0].text;
+      if (action === 'capture') return {text:output,frame:output.split(' ')[1],png:result.content[1].data};
       if(['tree','open','navigate'].includes(action)){
         this.labels.clear();
         for(const [,id,role,title] of output.matchAll(/^\[([^\]]+)\] (\w+) "([^"]*)"/gm)){
           this.labels.set(id,title||role);
         }
       }
-      return {text:output.replace(/^TARGET [^\n]+\n/,'')};
+      return {...result._meta,text:output.replace(/^TARGET [^\n]+\n/,'')};
     } catch (err) {
       if (action === 'open' || signal?.aborted || this.session?.pipe.ended) await this.close();
       throw err;
@@ -199,6 +227,7 @@ export class MacBrowser {
 
   async close() {
     this.closed = true;
+    this.preview.close();
     await this.session?.close();
   }
 }

@@ -138,7 +138,7 @@ export class BrowserSession {
     const prefix = task.action === 'tree' ? 'TARGET ' + this.target + '\n' : '';
     const content = [{ type: 'text', text: prefix + result.value.text }];
     if (preview) {
-      const shown = await showPreview(this.target, task, result.value.box, preview, signal).catch(() => false);
+      const shown = await (this.gate.preview ?? showPreview)(this.target, task, result.value.box, preview, signal).catch(() => false);
       this.check(signal);
       if (shown) return { content, _meta: { localPreview: true } };
     }

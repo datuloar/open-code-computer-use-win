@@ -12,16 +12,19 @@ const errors = {
   43: 'Another session owns the desktop. Stop it before changing targets.',
   44: 'Inactive session expired or target became active.',
   45: 'Indicator is no longer visible.',
+  47: 'The Mac screen is locked. Unlock it before starting control.',
   46: 'Cannot register the Escape shortcut. Close conflicting shortcuts and retry.'
 };
 
 // The native indicator can close between calls, including before a read.
-export function checkHumanStop() {
+export function checkHumanStop(monitor = false) {
   if (existsSync(join(homedir(), 'Library/Application Support/OpenCodeComputerUse/human-stop')))
     throw Error(errors[42]);
+  if (!monitor && existsSync(join(homedir(), 'Library/Application Support/OpenCodeComputerUse/human-pause')))
+    throw Error('Paused by Esc. Wait for the user to choose Continue or Stop.');
 }
 
-export function indicator(onStop) {
+export function indicator(onStop, onPause = () => {}) {
   let current;
   function finish(state, reason, unexpected) {
     if (state.done) return;
@@ -39,6 +42,9 @@ export function indicator(onStop) {
     child.on('error', err => finish(state,err.message,true));
     child.on('exit', code => finish(state,errors[code] || 'Indicator ended',true));
     createInterface({input:child.stdout}).on('line', line => {
+      if (/^SLOT [0-5]$/.test(line)) { state.slot=Number(line.at(-1)); return; }
+      if (line === 'PAUSED') { state.paused=true; onPause(); return; }
+      if (line === 'CONTINUED') { state.paused=false; return; }
       if (line !== 'READY' || !state.pending || state.done) return;
       state.pending.resolve();
       state.pending = undefined;
@@ -50,7 +56,12 @@ export function indicator(onStop) {
     if (!state) return;
     const ended = new Promise(resolve => state.child.once('close',resolve));
     finish(state,'Cancelled',false);
-    const timer = setTimeout(() => state.child.kill(),1000);
+    if (state.paused) {
+      state.child.stdout.destroy();
+      state.child.unref();
+      return;
+    }
+    const timer = setTimeout(() => { if(!state.paused)state.child.kill(); },1000);
     try { await ended; } finally { clearTimeout(timer); }
   }
   async function ready(key,pid,label) {
@@ -67,5 +78,5 @@ export function indicator(onStop) {
       if (current !== state || state.done) throw Error('Cancelled');
     } finally { clearTimeout(timer); }
   }
-  return {stop,ready,get key(){return current?.key}};
+  return {stop,ready,get slot(){return current?.slot},get pid(){return current?.child.pid},get key(){return current?.key}};
 }

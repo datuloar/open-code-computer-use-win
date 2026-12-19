@@ -56,10 +56,11 @@ func check(_ app: NSRunningApplication) throws {
     }
 }
 
-func run(_ args:[String]) async throws -> JSON {
+@MainActor func run(_ args:[String]) async throws -> JSON {
     if args == ["selftest"] { return try selftest() }
     if args == ["status"] { return ["screenRecording":CGPreflightScreenCaptureAccess()] }
     if args == ["request-access"] { return ["screenRecording":CGRequestScreenCaptureAccess()] }
+    if (CGSessionCopyCurrentDictionary() as? [String:Any])?["CGSSessionScreenIsLocked"] as? Bool == true {throw Failure("The Mac screen is locked. Unlock it before starting control.")}
     guard (args.count == 2 && args[0] == "list") ||
             (args.count == 3 && ["capture","ocr"].contains(args[0]) && (UInt32(args[2]) ?? 0) > 0),
           let pid = Int32(args[1]), pid > 1,
@@ -92,7 +93,8 @@ func run(_ args:[String]) async throws -> JSON {
     config.height = max(1, Int((window.frame.height*scale).rounded()))
     config.showsCursor = false
     config.ignoreShadowsSingleWindow = true
-    config.includeChildWindows = false
+    config.capturesAudio = false
+    config.pixelFormat = kCVPixelFormatType_32BGRA
     try check(app)
     let image = try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config)
     try check(app)
@@ -104,6 +106,8 @@ func run(_ args:[String]) async throws -> JSON {
     return ["width":image.width,"height":image.height,"png":png.base64EncodedString(),"bounds":bounds]
 }
 
+// Initialize the WindowServer connection before querying AX or capturing pixels.
+NSApplication.shared.setActivationPolicy(.accessory)
 do {
     let output = try await run(Array(CommandLine.arguments.dropFirst()))
     FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject:output, options:.withoutEscapingSlashes))

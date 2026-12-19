@@ -1,14 +1,16 @@
+import { frameMessage, decoder, extensionId } from '../src/tab-protocol.js';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const sites = {
+  preview: null, permissions: null, tab: null, native: null, foreground: null,
   5: 'https://www.wikipedia.org/',
   6: 'https://www.selenium.dev/selenium/web/web-form.html',
   7: 'https://news.ycombinator.com/',
@@ -16,7 +18,7 @@ const sites = {
 };
 const keys = process.argv.slice(3);
 if (process.platform !== 'darwin' || process.argv[2] !== '--live' || !keys.every(k => Object.hasOwn(sites, k)))
-  throw Error('Use node test/mac-sites.mjs --live [5 6 7 8] for live web tests on macOS');
+  throw Error('Use node test/mac-sites.mjs --live [5 6 7 8 preview permissions tab native foreground] for live web tests on macOS');
 
 function controls(tree, role, label) {
   return Array.from(tree.text.matchAll(/^\[([^\]]+)\] (\w+) "([^"]*)"/gm))
@@ -42,6 +44,98 @@ function* searchWikipedia(page,session) {
 }
 
 function* steps(id) {
+  if(id==='native'||id==='foreground'){
+    const pid=fixture.nativePID;
+    const tool=(name,args={})=>({tool:'computer_'+name,...args});
+    const before=yield tool('windows');
+    assert(before.trusted && before.frontmostPID!==pid,'Need inactive fixture and AX access');
+    if(id==='native'){
+    const binding=yield tool('background',{action:'bind',pid});
+    const box=binding.elements.find(e=>e.role==='AXCheckBox');
+    const target=binding.target;
+    if(box){
+      assert(!box.checked);
+      yield tool('background',{action:'toggle',target,ref:box.ref});
+      const updated=yield tool('background',{action:'tree',target});
+      assert(updated.elements.find(e=>e.role==='AXCheckBox')?.checked);
+    }else console.log('No AX checkbox. Verify window capture independently');
+    const windows=yield tool('vision',{action:'list',target});
+    assert.equal(windows.windows.length,1);
+    const window=windows.windows[0].id;
+    const shot=yield tool('vision',{action:'capture',target,window});
+    assert(shot.frame);
+    const ocr=yield tool('vision',{action:'ocr',target,window});
+    assert(JSON.stringify(ocr).includes('Window Test 472'),'Window OCR mismatch');
+    console.log('Verified inactive window capture and OCR');
+    yield tool('indicator',{action:'stop'});
+    assert(box,'Missing background checkbox');
+    return;
+    }
+    assert((yield tool('focus',{pid})).focused);
+    const tree=yield tool('ui_tree',{pid,depth:8});
+    const button=tree.elements.find(e=>e.title==='Test button');
+    const field=tree.elements.find(e=>e.identifier==='TestField');
+    const root=tree.elements.find(e=>e.role==='AXWindow');
+    assert(field && button && root,JSON.stringify([...new Set(tree.elements.map(e=>e.role))]));
+    const region={x:root.x-205,y:root.y-140,width:390,height:90};
+    const screenshot=yield tool('screenshot',region);
+    assert.equal(screenshot.width,390);
+    const text=yield tool('read_text',region);
+    assert(JSON.stringify(text).includes('Window Test 472'));
+    yield tool('wait',{pid,text:'Test button',state:'enabled',seconds:3});
+    yield tool('highlight',{pid,ref:button.ref});
+    yield tool('tap',{pid,ref:button.ref,method:'invoke'});
+    assert((yield tool('ui_tree',{pid})).elements.some(e=>e.value==='Button pressed'));
+    const point={pid,x:field.x,y:field.y};
+    yield tool('move',point);
+    yield tool('click',point);
+    yield tool('type',{pid,text:'OpenCode'});
+    yield tool('press',{pid,keys:'left'});
+    const details=yield tool('find',{pid,text:'TestField',details:true});
+    assert.equal(details.elements[0]?.value,'OpenCode');
+    const pad={pid,x:root.x-100,y:Math.round(root.y+root.height/2-48)};
+    yield tool('drag',{...pad,to_x:pad.x+70,to_y:pad.y});
+    assert((yield tool('ui_tree',{pid})).elements.some(e=>e.value==='Drag verified'));
+    yield tool('scroll',{...pad,notches:-1});
+    assert((yield tool('ui_tree',{pid})).elements.some(e=>e.value==='Scroll verified'));
+    yield tool('indicator',{action:'stop'});
+    return;
+  }
+  if(id==='tab'){
+    const shared=yield {action:'chrome_tab',url:sites.tab};
+    assert.equal(shared.text,'TREE test tab');
+    const tree=yield {action:'tree'};
+    assert.equal(tree.text,'TREE test tab');
+    assert((yield {action:'close'}).closed);
+    return;
+  }
+  if (id === 'permissions') {
+    for (const tool of ['computer_vision','computer_input']) {
+      const result=yield {tool,action:'status'};
+      console.log(tool,result);
+    }
+    const wait=yield {tool:'computer_wait',seconds:0.2};
+    assert.equal(wait.waited,0.2);
+    return;
+  }
+  if (id === 'preview') {
+    const budget=yield {action:'capacity',jobs:2};
+    assert(budget.limit>=1);
+    yield {action:'open',url:sites.preview,resource:'canvas-test',engine:'chrome'};
+    assert((yield {action:'sessions'}).current);
+    const shot=yield {action:'capture'};
+    assert(shot.frame,'Missing frame token');
+    const click=yield {action:'click',frame:shot.frame,x:50,y:50};
+    assert.equal(click.localPreview,true,'Click preview was not visible');
+    const next=yield {action:'capture'};
+    assert.notEqual(next.frame,shot.frame);
+    const drag=yield {action:'drag',frame:next.frame,x:30,y:30,toX:180,toY:80};
+    assert.equal(drag.localPreview,true,'Drag preview was not visible');
+    const page=yield {action:'read'};
+    assert.deepEqual(page.paragraphs,['clicked and dragged']);
+    assert((yield {action:'close'}).closed);
+    return;
+  }
   if (id === '5') {
     const {session} = yield {tool:'computer_session',action:'open'};
     assert(session);
@@ -98,12 +192,25 @@ function* steps(id) {
   assert(closed.closed);
 }
 
+let fixture;
 async function scenario(id) {
   const iterator = steps(id);
   const secret = randomUUID();
+  let host;
   let previous, failure, complete = false, timer, force;
   const folder = mkdtempSync(join(tmpdir(), 'mac-sites-'));
   const server = createServer(async (request, response) => {
+    if (id==='preview' && request.url==='/canvas' && request.method==='GET') {
+      response.writeHead(200,{'Content-Type':'text/html'});
+      response.end(`<!doctype html><title>Preview test</title>
+        <canvas width="400" height="200" style="background:#51bcaf"></canvas><p>ready</p>
+        <script>
+          const canvas=document.querySelector('canvas'), p=document.querySelector('p');
+          canvas.onclick=()=>p.textContent='clicked';
+          canvas.onmousemove=e=>{if(e.buttons===1 && e.clientX===180 && p.textContent==='clicked')p.textContent+=' and dragged'};
+        </script>`);
+      return;
+    }
     if (request.headers.authorization !== 'Bearer ' + secret) return response.writeHead(403).end();
     let task;
     try {
@@ -115,7 +222,10 @@ async function scenario(id) {
         if (previous) {
           const msg = input.messages.findLast(m => m.role === 'tool');
           assert.equal(msg?.tool_call_id, previous);
-          try { result = JSON.parse(msg.content); }
+          try {
+            const content=Array.isArray(msg.content)?msg.content.find(p=>p.type==='text')?.text:msg.content;
+            result = JSON.parse(content);
+          }
           catch { throw Error('Tool error or truncated result: ' + String(msg.content).slice(0, 100)); }
           if (id === '8' && result === 'stale browser ref; read the tree again') result = { stale: true };
           else if (typeof result === 'string') throw Error(result.slice(0, 150));
@@ -124,7 +234,7 @@ async function scenario(id) {
         complete = step.done;
         task = step.value;
         if (task?.action === 'read') await delay(1000);
-        if (task) console.log(id, task.action);
+        if (task) console.log(id, task.tool||'browser', task.action||'');
       }
     } catch (err) { failure = err; }
     const token = randomUUID();
@@ -143,6 +253,42 @@ async function scenario(id) {
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
+    if(id==='native'||id==='foreground'){
+      const bundle=join(folder,'OpenCode Fixture.app','Contents');
+      mkdirSync(join(bundle,'MacOS'),{recursive:true});
+      writeFileSync(join(bundle,'Info.plist'),`<?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict><key>CFBundleExecutable</key><string>fixture</string>
+        <key>CFBundleName</key><string>OpenCode Fixture</string>
+        <key>CFBundlePackageType</key><string>APPL</string>
+        <key>CFBundleIdentifier</key><string>local.opencodetest.fixture</string></dict></plist>`);
+      const exe=join(bundle,'MacOS','fixture');
+      const build=spawn('swiftc',['test/mac-fixture.swift','-o',exe],{stdio:'inherit'});
+      assert.equal((await once(build,'close'))[0],0);
+      const file=join(folder,'fixture.pid');
+      const sign=spawn('codesign',['--force','--sign','-',join(bundle,'..')],{stdio:'inherit'});
+      assert.equal((await once(sign,'close'))[0],0);
+      fixture=spawn('/usr/bin/open',['-n','-g','-W',join(bundle,'..'),'--args',file],{stdio:'inherit'});
+      for(let i=0;i<60&&!existsSync(file);i++)await delay(100);
+      fixture.nativePID=Number(readFileSync(file,'utf8'));
+      assert(fixture.nativePID>1);
+      await delay(500);
+    }
+    if(id==='preview')sites.preview='http://127.0.0.1:'+server.address().port+'/canvas';
+    if(id==='tab'){
+      // Substitute only the extension endpoint. Never attach to a personal tab.
+      sites.tab='https://'+randomUUID()+'.invalid';
+      host=spawn(process.execPath,['src/tab-host.js','chrome-extension://'+extensionId+'/'],{stdio:['pipe','pipe','inherit']});
+      await new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>reject(Error('Host timeout')),4000);
+        host.once('exit',()=>{clearTimeout(timeout);reject(Error('Tab host exited'))});
+        host.stdout.on('data',decoder(message=>{
+          if(message.ready){clearTimeout(timeout);resolve();return}
+          if(message.task?.action!=='tree')return host.stdin.end();
+          host.stdin.write(frameMessage({id:message.id,result:{text:'TREE test tab'}}));
+        },()=>host.stdin.end()));
+        host.stdin.write(frameMessage({origin:sites.tab,browser:'chrome'}));
+      });
+    }
     const config = {
       model:'cu-fixture/local', enabled_providers:['cu-fixture'],
       provider:{'cu-fixture':{
@@ -172,6 +318,12 @@ async function scenario(id) {
     assert(complete, 'Did not finish OpenCode tool calls');
     console.log('PASS', id);
   } finally {
+    if((id==='native'||id==='foreground') && fixture?.exitCode===null && !fixture.signalCode){if(fixture.nativePID>1) {
+        const path=spawnSync('/bin/ps',['-p',String(fixture.nativePID),'-o','comm='],{encoding:'utf8'}).stdout.trim();
+        if(path===join(folder,'OpenCode Fixture.app/Contents/MacOS/fixture'))process.kill(fixture.nativePID);
+      }
+      fixture.kill();await once(fixture,'close')}
+    host?.stdin.end();
     clearTimeout(timer);
     clearTimeout(force);
     server.closeAllConnections();
@@ -180,7 +332,7 @@ async function scenario(id) {
   }
 }
 
-for (const key of keys.length ? keys : Object.keys(sites)) {
+for (const key of keys.length ? keys : Object.keys(sites).filter(k=>!['native','foreground'].includes(k))) {
   try { await scenario(key); }
   catch (error) {
     process.exitCode = 1;

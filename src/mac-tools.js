@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
+import { MacTab } from './mac-tabs.js';
+import { isTabStart } from './background.js';
 import { browserLimit } from './browser-capacity.js';
 
 const str={type:'string'}, num={type:'integer',minimum:0};
@@ -9,11 +11,20 @@ function tool(name,description,actions,extra={}){
   return {name,description,inputSchema:{type:'object',required:['action'],additionalProperties:false,
     properties:{action:{type:'string',enum:actions},session:str,...extra}}};
 }
+const browserFields={
+  open:['url','engine','query','resource'],chrome_tab:['url'],edge_tab:['url'],
+  navigate:['url','query'],tree:['query','offset'],read:[],inspect:['ref'],capture:[],
+  click:['ref'],drag:['frame','x','y','toX','toY'],invoke:['ref'],follow:['ref'],
+  toggle:['ref'],expand:['ref'],collapse:['ref'],select:['ref','value'],
+  scroll:['ref','value'],key:['ref','value'],set:['ref','value'],append:['ref','value'],
+  capacity:['jobs'],sessions:[],close:[]
+};
+const resources=new Set();
 export const extraTools=[
   tool('session','Open an isolated session. Pass returned session to subsequent calls. Close to release resources.',['open','close']),
   tool('vision','Use bound inactive target. list returns window IDs. capture returns PNG and one-use frame. ocr reads one window.',['status','list','capture','ocr'],{target:str,window:num}),
-  tool('input','Experimental. Use target + fresh capture frame, PNG pixel x,y and toX,toY for drag. Only one visible app window. Verify effect separately.',['status','click','drag','key'],{target:str,frame:str,x:num,y:num,toX:num,toY:num,key:{enum:['Up','Down','Left','Right','Space','Tab','Enter','Escape'],type:'string'}}),
-  tool('browser','One disposable Chromium per session. open or navigate with url. Use tree for fresh refs and read for visible article text and links. Close when done.',['open','navigate','tree','read','inspect','click','set','close'],{url:str,ref:str,value:str,query:str,offset:num}),
+  tool('input','Experimental. Use target + fresh capture frame, PNG pixel x,y and toX,toY for drag. Only one visible app window. Verify effect separately.',['status','click','drag','key'],{target:str,frame:str,x:num,y:num,toX:num,toY:num,key:{enum:['Up','Down','Left','Right','Space','Tab','Enter','Escape','PageUp','PageDown','Home','End'],type:'string'}}),
+  tool('browser','Open disposable Chromium with url, optional engine and resource. chrome_tab/edge_tab require an explicitly shared origin. tree for refs, read for article, capture for PNG. click with ref or frame+x+y. drag adds toX,toY. Close when done.',Object.keys(browserFields),{url:str,ref:str,value:str,query:str,offset:num,frame:str,x:num,y:num,toX:num,toY:num,engine:{type:'string',enum:['auto','chrome','edge','chromium']},resource:str,jobs:num}),
   tool('unity','Local Unity bridge. Supply absolute project path. Confirm writes, verify status.',['status','hierarchy','play','pause','resume','step','stop'],{project:str})
 ];
 const browsers=new Set();
@@ -27,7 +38,7 @@ function native(name,args,signal,body){
   signal.throwIfAborted();
   return new Promise((resolve,reject)=>{
     const proc=execFile(fileURLToPath(new URL('../backends/macos/'+name,import.meta.url)),args.map(String),
-      {signal:body?undefined:signal,timeout:15000,maxBuffer:16*1024*1024},(err,out,stderr)=>{
+      {signal,timeout:15000,maxBuffer:16*1024*1024},(err,out,stderr)=>{
         if(err)return reject(Error(stderr.trim()||err.message));
         try{resolve(JSON.parse(out))}catch{reject(Error('Invalid helper output'))}
       });
@@ -40,27 +51,27 @@ export function validate(name,a){
   if(!schema||!Object.hasOwn(a,'action'))throw Error('Expected action');
   const fields={
     input:{status:[],key:['target','frame','key'],click:['target','frame','x','y'],drag:['target','frame','x','y','toX','toY']},
-    browser:{open:['url'],navigate:['url'],tree:['query','offset'],read:[],inspect:['ref'],click:['ref'],set:['ref','value'],close:[]},
+    browser:browserFields,
     vision:{status:[],list:['target'],capture:['target','window'],ocr:['target','window']},
     unity:Object.fromEntries(schema.properties.action.enum.map(action=>[action,['project']])),
     session:{open:[],close:[]}
   }[name];
   if(!schema.properties.action.enum.includes(a.action))throw Error('Invalid action');
-  const allowed=fields[a.action];
-  for(const field of allowed)if(!['query','offset'].includes(field)&&!Object.hasOwn(a,field))throw Error('Missing '+field);
+  const allowed=name==='browser'&&a.action==='click'&&!Object.hasOwn(a,'ref')?['frame','x','y']:fields[a.action];
+  for(const field of allowed)if(!['query','offset','engine','resource','jobs'].includes(field)&&!(a.action==='select'&&field==='value')&&!Object.hasOwn(a,field))throw Error('Missing '+field);
   for(const [k,v] of Object.entries(a)){
     if(!['action','session',...allowed].includes(k))throw Error('Unexpected '+k);
     const p=Object.hasOwn(schema.properties,k)&&schema.properties[k];
     if(!p || (p.type==='integer'?(!Number.isSafeInteger(v)||v<0):typeof v!=='string') || (p.enum&&!p.enum.includes(v)))throw Error('Unsupported parameter: '+k);
   }
 }
-export function features(approve,check){
+export function features(approve,check,slot=()=>undefined){
   let browser,frame;
   async function close(){
     frame=undefined;
     const current=browser;
     browser=undefined;
-    if(current)try{await current.close()}finally{browsers.delete(current)}
+    if(current)try{await current.close()}finally{browsers.delete(current);resources.delete(current.resource)}
   }
   async function run(name,a,signal){
     validate(name,a);
@@ -87,23 +98,39 @@ export function features(approve,check){
     }
     if(name==='browser'){
       if(action==='close'){await close();return {closed:true}}
-      if(action==='open'){
+      if(action==='capacity'){
+        const {macCapacity}=await import('./mac-browser.js');
+        return macCapacity(a.jobs);
+      }
+      if(action==='sessions')return {active:browsers.size,limit:browserLimit(),current:!!browser};
+      const opening=action==='open'||isTabStart(action);
+      if(opening){
         if(browser)throw Error('Close current browser first');
         const {MacBrowser}=await import('./mac-browser.js');
         if(browsers.size>=browserLimit())throw Error('Browser capacity reached');
-        browser=new MacBrowser();
+        if(a.resource!==undefined){
+          if(!/^[a-zA-Z0-9._:-]{1,100}$/.test(a.resource))throw Error('Invalid resource key');
+          if(resources.has(a.resource))throw Error('Browser resource already reserved');
+          resources.add(a.resource);
+        }
+        browser=isTabStart(action)?new MacTab(action,a.url):new MacBrowser();
+        browser.resource=a.resource;
         browsers.add(browser);
       }
       if(!browser)throw Error('Open browser first');
       try{
-        if(!['tree','read','inspect'].includes(action)){
+        let indicatorPID;
+        if(browser instanceof MacTab){
+          indicatorPID=await approve('tab',-1,['Shared tab',action,browser.origin]);
+        }else{
           const url=a.url?new URL(a.url):null;
           if(url&&(!['https:','http:'].includes(url.protocol)||url.username||url.password))throw Error('Invalid URL');
           await approve('browser',0,['Browser',action,url?.origin||browser.label(a.ref)]);
         }
         signal.throwIfAborted();
-        return await browser.run({action,...args,signal});
-      }catch(err){if(action==='open'||signal.aborted)await close();throw err}
+        browser.displaySlot=slot();
+        return await browser.run({action,...args,signal,indicatorPID});
+      }catch(err){if(opening||signal.aborted||browser?.closed)await close();throw err}
     }
     if(action==='status')return native(name,name==='vision'?['status']:['--status'],signal);
     const b=await check(a.target);

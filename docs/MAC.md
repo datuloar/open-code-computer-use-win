@@ -4,20 +4,34 @@
 
 Use macOS 14.2 or newer in a logged-in graphical session. Install Xcode Command Line Tools, Node.js 18 or newer and OpenCode. Install Chrome, Edge or Chromium in /Applications for isolated browsing. Use a stable path for this repository.
 
-1. Run `bash backends/macos/build-tools.sh` to build the indicator, window capture and input helpers.
-2. For native apps, run `bash backends/macos/build.sh`. Move `backends/macos/Mac Window Control.app` to /Applications and open it. In System Settings → Privacy & Security → Accessibility, enable **Mac Window Control**. Replacing the locally signed app may require removing the old entry and adding it again. Skip this step for browser-only use.
+1. Run `bash backends/macos/build-tools.sh` to build the indicator, browser preview, foreground, capture and input helpers.
+2. For native apps, run `bash backends/macos/build.sh`. When the launcher already has Accessibility access, the local build runs directly. Otherwise copy `backends/macos/Mac Window Control.app` to /Applications and open it. In System Settings → Privacy & Security → Accessibility, enable **Mac Window Control**. Replacing the locally signed app may require removing the old entry and adding it again. Skip this step for browser-only use.
 3. Run `./mac-opencode mcp list` and check for **computer connected**. Run `./mac-opencode` or double-click **OpenCode Mac.command**. Configure a model provider with tool calling using `/connect` if needed. The launcher uses process-local configuration. It leaves existing OpenCode and Codex settings intact.
 4. Ask OpenCode to list running apps using computer_windows. For a browser check, ask it to open https://www.wikipedia.org/ in a disposable profile, read the title and close the browser.
 
 ## Session controls
 
-The first input starts a visible countdown in the upper right corner. The default is five seconds. OPENCODE_CU_ANNOUNCE_SECONDS accepts integers from 0 to 30. The indicator stays visible for subsequent operations on the same target. The active session reserves the Esc shortcut. Esc or the Stop button ends active control and blocks new sessions across the current Mac user account. To enable a new countdown, double-click **Resume Mac.command** or run `./mac-opencode resume` in a terminal and type `RESUME`. This never replays a previous action. An already delivered click or request cannot be undone.
+The first input starts a visible countdown in the upper right corner. The default is five seconds. OPENCODE_CU_ANNOUNCE_SECONDS accepts integers from 0 to 30. The indicator stays visible for subsequent operations on the same target. The active session reserves the Esc shortcut. Esc pauses new input across the account and opens one confirmation panel. Continue clears the pause. Stop in the panel or the indicator immediately ends control and blocks new sessions. Interrupted requests can be partially delivered and an in-flight browser may close. Inspect the result before deciding what to do next. A lost panel or timeout never grants consent. To enable a new countdown, double-click **Resume Mac.command** or run `./mac-opencode resume` in a terminal and type `RESUME`. This never replays a previous action. An already delivered click or request cannot be undone.
 
 A native session ends when its target comes to the foreground. Stop with computer_indicator before changing targets. Close browser sessions with computer_browser close. Browser profiles are temporary. Native input is exclusive. Up to six browser sessions can share the screen subject to capacity checks. The indicator closes on session cleanup or after 90 seconds without an action. OpenCode hooks revoke the chat binding on idle, error or unrelated tool use. When using raw MCP without the plugin, dedicate a separate server to each client and end control explicitly.
 
 The Accessibility helper may inspect multiple windows in the selected process. The window and query filters narrow the returned snapshot. A truncated snapshot is read-only. Text replacement verifies the AX value, not persistence on disk. UI content and page text may reach the chosen model provider. Use only trusted applications and authorized data.
 
-See [browser controls](MAC_BROWSER.md) and [capture and OCR](MAC_VISION.md). Optional coordinate input is experimental. Use **Mac Permissions.command** in the same launching context to request Screen Recording and event posting. A grant to Terminal can apply to other programs it launches. These extra permissions are unnecessary for disposable browsing and AX text editing. Verify each action before retrying. Personal browser tabs, Windows CLI commands and shared-tab extensions are outside this macOS port.
+See [browser controls](MAC_BROWSER.md) and [capture and OCR](MAC_VISION.md). Optional coordinate input is experimental. Use **Mac Permissions.command** in the same launching context to request Screen Recording and event posting. A grant to Terminal can apply to other programs it launches. These extra permissions are unnecessary for disposable browsing and AX text editing. Verify each action before retrying. The foreground tools use the launching application's permissions. A shared tab requires explicit per-tab user consent. The Windows CLI and elevated Windows broker remain platform specific.
+
+## Foreground mode
+
+Only use foreground mode when the user requests it. Moving the real cursor, focusing windows and typing can interrupt their work. Keep the active PID pinned. A foreground session excludes background writes and browsers. Use `computer_indicator` with action `stop` before switching modes.
+
+- Inspect the active window with `computer_ui_tree`, `computer_find`, `computer_highlight` and `computer_wait`. Use AX role names. Set details on find for a single value. Check truncation.
+- Use `computer_focus` with a PID or unique title. Use `computer_tap` with a fresh ref or a unique name. `computer_click`, `computer_move`, `computer_drag` and `computer_scroll` use main-display points measured from the top left. Drag uses to_x and to_y. Prefer a small region and recheck after changes.
+- `computer_press` accepts chords such as cmd+l. `computer_type` emits Unicode text and maps newlines to Enter. Esc is reserved. A posted event is not proof of success.
+- `computer_screenshot` returns a PNG. `computer_read_text` uses local Apple Vision OCR. These tools and `computer_see` can read a region of the primary display including overlapping windows. Screen contents or extracted text can reach the model provider.
+- Optional local image questions use llama.cpp. Install llama-server, run `bash install-vision-mac.sh install` for the multi-GB pinned Qwen model, then `bash install-vision-mac.sh serve` in a dedicated terminal. The installer verifies the same hashes as the Windows installer. The tool sends the region only to the configured loopback service on port 19472. Stop that server with Ctrl+C.
+
+## Inactive apps
+
+Use `computer_background` for AX checkbox toggles, row or radio selection, expansion and collapse, and vertical scrolling by increments on a writable scroll bar. Read a new tree after each mutation. Native support depends on the target control. If unavailable, stop and report the limitation. Never silently switch to foreground input.
 
 ## Validation
 
@@ -29,4 +43,6 @@ For a desktop test, prepare a disposable Finder folder named MacTest-123 contain
 node test/mac-desktop.mjs 14239 TEXTEDIT_PID CALCULATOR_PID MacTest-123 OpenCode-first.txt OpenCode-summary.txt
 ```
 
-Manually test physical Esc during countdown and active control. Check that the next write is refused until an interactive resume and that a new session counts down again.
+Use `node test/mac-sites.mjs --live preview permissions tab` for a loopback Canvas preview test, a permission check and a real native messaging host with a simulated extension. Test the unpacked extension separately in an explicitly shared tab. Use `node test/mac-sites.mjs --live native foreground` only on a dedicated test desktop. This opens temporary AppKit windows and exercises real mouse and keyboard input. Run `node test/mac-pause.mjs --gui` for the isolated dialog test.
+
+Manually test physical Esc during countdown and active control. Check Continue and then repeat with Stop. Check that the next write is refused until an interactive resume and that a new session counts down again.
