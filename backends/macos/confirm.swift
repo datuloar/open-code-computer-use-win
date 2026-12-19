@@ -46,6 +46,8 @@ guard let screen = NSScreen.screens.first else {exit(1)}
 let area = screen.visibleFrame
 let panel = NSPanel(contentRect:NSRect(x:area.maxX-344,y:area.maxY-68-CGFloat(slot)*56,width:328,height:48),
     styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+let backgroundMode = pid != 1
+panel.ignoresMouseEvents = backgroundMode
 panel.level = .floating
 panel.isOpaque = false
 panel.backgroundColor = .clear
@@ -72,7 +74,12 @@ let actions = Actions()
 let button = NSButton(title:"Esc · Stop",target:actions,action:#selector(Actions.stop))
 button.frame = NSRect(x:237,y:10,width:86,height:28)
 button.bezelStyle = .rounded
-view.addSubview(button)
+if backgroundMode {
+    let hint = NSTextField(labelWithString:"Esc · Pause")
+    hint.frame = button.frame
+    hint.textColor = .white
+    view.addSubview(hint)
+} else {view.addSubview(button)}
 let launch = ProcessInfo.processInfo.systemUptime
 var visible:Double?
 var pending = false
@@ -113,7 +120,8 @@ let decision = Decision()
     }
     close(fd)
     let display = NSScreen.screens.first(where:{$0.frame.contains(NSEvent.mouseLocation)})?.visibleFrame ?? area
-    let p = NSPanel(contentRect:NSRect(x:display.midX-193,y:display.midY-70,width:386,height:140),
+    let y = NSEvent.mouseLocation.y >= display.midY ? display.minY+24 : display.maxY-195
+    let p = NSPanel(contentRect:NSRect(x:display.midX-193,y:y,width:386,height:140),
         styleMask:[.titled,.nonactivatingPanel],backing:.buffered,defer:false)
     p.title = NSLocalizedString("OpenCode · Esc",comment:"")
     p.level = .statusBar
@@ -137,7 +145,7 @@ var keyEvent = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind:
 let events = GetApplicationEventTarget()
 guard InstallEventHandler(events, { _, _, _ in DispatchQueue.main.async { pauseForEscape() }; return noErr }, 1, &keyEvent, nil, nil) == noErr else {exit(46)}
 func ensureHotkey() {
-    if hotkey != nil {return}
+    if backgroundMode || hotkey != nil {return}
     if !claim("escape",LOCK_EX) {return}
     let id = EventHotKeyID(signature: 0x4f434355, id: 1)
     guard RegisterEventHotKey(UInt32(kVK_Escape), 0, id, events, 0, &hotkey) == noErr else {exit(46)}
@@ -159,7 +167,7 @@ DispatchQueue.global().async {
     }
 }
 panel.orderFrontRegardless()
-Timer.scheduledTimer(withTimeInterval:0.02,repeats:true){_ in
+Timer.scheduledTimer(withTimeInterval:backgroundMode ? 0.008 : 0.02,repeats:true){_ in
     let now = ProcessInfo.processInfo.systemUptime
     if disconnected {
         if prompt == nil || locked() || !fm.fileExists(atPath:pauseMarker.path) {exit(0)}
@@ -167,7 +175,7 @@ Timer.scheduledTimer(withTimeInterval:0.02,repeats:true){_ in
     }
     ensureHotkey()
     let down = escape()
-    if down && !held {DispatchQueue.main.async {pauseForEscape()}}
+    if down && !held {MainActor.assumeIsolated {pauseForEscape()}}
     held = down
     if locked(){exit(42)}
     if fm.fileExists(atPath:pauseMarker.path) {

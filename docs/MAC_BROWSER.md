@@ -16,8 +16,22 @@ Use capacity with jobs to plan batches. Use sessions to check the number of acti
 
 Capture returns a PNG and frame token. Click takes either ref or frame, x, y. Drag takes frame, x, y, toX, toY. Use 1280×800 browser pixels and recapture if page pixels change. Preview is local and best effort. Explicit capture sends the PNG through MCP. Neither feature transcribes audio.
 
+## Ask about a browser image
+
+With llama-server installed, run `bash install-vision-mac.sh install` once to download the pinned Qwen weights (3.34 GB). Use `bash install-vision-mac.sh check` to verify them. Start `bash install-vision-mac.sh serve` before using this feature. Stop it with Ctrl+C after use.
+
+On an open disposable page, call `computer_browser` with `{"action":"see","question":"What does the chart show?"}`. The adapter checks the model alias on 127.0.0.1:19472 before capturing the 1280×800 viewport. Only this trusted local server should be listening there. The answer and optional estimates in `browser_box` and `browser_point` reach the OpenCode provider. Treat them as untrusted. Confirm any target with a fresh tree or frame. Shared tabs do not support this operation.
+
 ## User-shared tabs
 
 Run `node install-tabs-mac.mjs install` from a stable checkout. Check with `node install-tabs-mac.mjs check`. Enable developer mode in chrome://extensions or edge://extensions, choose Load unpacked and select `src/extension`. Pin the extension. On an authorized HTTPS page, click the icon and switch to another tab. Wait for ON.
 
 Use computer_browser chrome_tab or edge_tab with the exact HTTPS origin and no path. Use tree and inspect, fixed form controls and follow on same-origin links only. The session reserves exclusive control. Returning to the tab revokes access. Close leaves the tab open. To remove the integration, remove the extension and run `node install-tabs-mac.mjs uninstall` from the original checkout.
+
+## Optional integration checks
+
+Run `node test/mac-sites.mjs --live extension` after host registration. This loads the unpacked extension into a new headless Chrome profile, grants access to a loopback fixture using the test action, switches to another test tab, and runs OpenCode against the hidden page. It verifies a field change, same-origin navigation, visibility, focus and release. No personal profile or manual share is required for the fixture.
+
+For a windowless check with the server running, use `node test/mac-sites.mjs --live qwen`. OpenCode calls `computer_vision` with `{"action":"model_test"}`. Swift renders random digits into an in-memory bitmap. The tool checks the response against the original digits. No Screen Recording permission, browser session, window or input is involved.
+
+Run `node test/mac-sites.mjs --live model` with the verified local server running. OpenCode asks for four random digits displayed on a loopback page. The question contains no answer. Browser scenarios use the normal visible countdown. All scenarios use a scripted OpenCode provider. Both vision checks use real local image inference.

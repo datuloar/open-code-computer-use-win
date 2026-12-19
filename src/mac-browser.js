@@ -40,7 +40,7 @@ function macBudget(capacity,jobs) {
   } catch { return budget; }
 }
 
-class MacPipe extends ChromiumPipe {
+export class MacPipe extends ChromiumPipe {
   async start() {
     const engine = this.engine;
     const names = {chrome:'Google Chrome', edge:'Microsoft Edge', chromium:'Chromium'};

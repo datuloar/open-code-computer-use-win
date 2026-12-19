@@ -44,6 +44,7 @@ jobs:
           export TMPDIR="$(cd "$TMPDIR" && pwd -P)"
           node src/verify.js
           node test/run.mjs
+          node test/mac-pause.mjs --headless
           node test/mac-labels.mjs
           node test/mac-hooks.mjs
           node test/mac-unity.mjs

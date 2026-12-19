@@ -1,7 +1,8 @@
+import { tabFixture } from './tab-fixture.mjs';
 import { frameMessage, decoder, extensionId } from '../src/tab-protocol.js';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { readdirSync, mkdirSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -10,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const sites = {
-  safety: null, preview: null, permissions: null, tab: null, native: null, foreground: null, unity: null,
+  safety: null, preview: null, permissions: null, tab: null, extension: null, model: null, qwen: null, native: null, foreground: null, unity: null,
   5: 'https://www.wikipedia.org/',
   6: 'https://www.selenium.dev/selenium/web/web-form.html',
   7: 'https://news.ycombinator.com/',
@@ -21,7 +22,7 @@ const keys = process.argv.slice(interactive?4:3);
 if(keys.includes('foreground') && !interactive)
   throw Error('The foreground fixture uses the real mouse and keyboard. Use --allow-foreground on a dedicated desktop only.');
 if (process.platform !== 'darwin' || process.argv[2] !== '--live' || !keys.every(k => Object.hasOwn(sites, k)))
-  throw Error('Use node test/mac-sites.mjs --live [--allow-foreground] [5 6 7 8 safety preview permissions tab native foreground unity] for live web tests on macOS');
+  throw Error('Use node test/mac-sites.mjs --live [--allow-foreground] [5 6 7 8 safety preview permissions tab extension model qwen native foreground unity] for live web tests on macOS');
 
 function controls(tree, role, label) {
   return Array.from(tree.text.matchAll(/^\[([^\]]+)\] (\w+) "([^"]*)"/gm))
@@ -46,7 +47,22 @@ function* searchWikipedia(page,session) {
     console.log('Article', article.title);
 }
 
-function* steps(id) {
+function* steps(id,digits) {
+  if(id==='qwen'){
+    const result=yield {tool:'computer_vision',action:'model_test'};
+    assert.equal(result.verified,true);
+    assert.match(result.digits,/^\d{4}$/);
+    console.log('Verified synthetic digits',result.digits);
+    return;
+  }
+  if(id==='model'){
+    yield {action:'open',url:sites.model,engine:'chrome'};
+    const result=yield {action:'see',question:'What four digits are shown? Return the visible digits as the answer.'};
+    assert(result.answer.includes(digits),JSON.stringify(result));
+    console.log('Matched random digits',digits);
+    assert((yield {action:'close'}).closed);
+    return;
+  }
   if(id==='unity'){
     const project=process.env.UNITY_DISPOSABLE_PROJECT;
     assert(project?.startsWith('/') && project.endsWith('/unity-test'),'Set UNITY_DISPOSABLE_PROJECT to an empty batch project ending in /unity-test');
@@ -126,6 +142,16 @@ function* steps(id) {
     yield tool('scroll',{...pad,notches:-1});
     assert((yield tool('ui_tree',{pid})).elements.some(e=>e.value==='Scroll verified'));
     yield tool('indicator',{action:'stop'});
+    return;
+  }
+  if(id==='extension'){
+    const page=yield {action:'chrome_tab',url:sites.extension};
+    const ref=select(page,'Edit',/^Note$/);
+    yield {action:'set',ref,value:'background test'};
+    const tree=yield {action:'tree'};
+    yield {action:'follow',ref:select(tree,'Hyperlink',/^Next$/)};
+    assert.match((yield {action:'tree'}).text,/Finished/);
+    assert((yield {action:'close'}).closed);
     return;
   }
   if(id==='tab'){
@@ -226,12 +252,23 @@ function* steps(id) {
 
 let fixture;
 async function scenario(id) {
-  const iterator = steps(id);
+  const digits = String(randomInt(1000,10000));
+  const iterator = steps(id,digits);
   const secret = randomUUID();
-  let host;
+  let host, extension, shared;
   let previous, failure, complete = false, timer, force;
   const folder = mkdtempSync(join(tmpdir(), 'mac-sites-'));
   const server = createServer(async (request, response) => {
+    if (id==='model' && request.url==='/fixture' && request.method==='GET') {
+      response.writeHead(200,{'Content-Type':'text/html'});
+      response.end('<body style="font:bold 200px Arial;text-align:center;line-height:700px">'+digits+'</body>');
+      return;
+    }
+    if (id==='extension' && request.method==='GET' && ['/fixture','/detail'].includes(request.url)) {
+      response.writeHead(200,{'Content-Type':'text/html'});
+      response.end(request.url==='/fixture' ? '<input aria-label="Note"><a href="/detail">Next</a>' : '<button>Finished</button>');
+      return;
+    }
     if (id==='preview' && request.url==='/canvas' && request.method==='GET') {
       response.writeHead(200,{'Content-Type':'text/html'});
       response.end(`<!doctype html><title>Preview test</title>
@@ -271,6 +308,10 @@ async function scenario(id) {
         const step = iterator.next(result);
         complete = step.done;
         task = step.value;
+        if(id==='extension' && task?.action==='follow'){
+          assert.equal(await shared.read("document.querySelector('input')?.value"),'background test');
+          assert(await shared.read('document.hidden && !document.hasFocus() && window.fixtureFocus===0'));
+        }
         if (task?.action === 'read') await delay(1000);
         if (task) console.log(id, task.tool||'browser', task.action||'');
       }
@@ -291,6 +332,13 @@ async function scenario(id) {
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
+    if(id==='model')sites.model='http://127.0.0.1:'+server.address().port+'/fixture';
+    if(id==='extension'){
+      extension=tabFixture('chrome');
+      console.log(await extension.open());
+      shared=await extension.share('http://127.0.0.1:'+server.address().port+'/fixture');
+      sites.extension=shared.origin;
+    }
     if(id==='native'||id==='foreground'){
       const bundle=join(folder,'OpenCode Fixture.app','Contents');
       mkdirSync(join(bundle,'MacOS'),{recursive:true});
@@ -354,6 +402,11 @@ async function scenario(id) {
     if (failure) throw failure;
     assert.equal(status, 0);
     assert(complete, 'Did not finish OpenCode tool calls');
+    if(extension){
+      await extension.until(async()=>await extension.badge()==='', 'released tab');
+      assert(await extension.unchanged());
+      assert(await shared.read('document.hidden && !document.hasFocus() && window.fixtureFocus===0'));
+    }
     console.log('PASS', id);
   } finally {
     if((id==='native'||id==='foreground') && fixture?.exitCode===null && !fixture.signalCode){
@@ -361,6 +414,7 @@ async function scenario(id) {
       writeFileSync(join(folder,'fixture.pid.close'),'');
       await closed;
     }
+    await extension?.close();
     host?.stdin.end();
     clearTimeout(timer);
     clearTimeout(force);
@@ -370,7 +424,7 @@ async function scenario(id) {
   }
 }
 
-for (const key of keys.length ? keys : Object.keys(sites).filter(k=>!['native','foreground','unity'].includes(k))) {
+for (const key of keys.length ? keys : Object.keys(sites).filter(k=>!['native','foreground','unity','extension','model','qwen'].includes(k))) {
   try { await scenario(key); }
   catch (error) {
     process.exitCode = 1;

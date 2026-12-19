@@ -158,7 +158,8 @@ chrome.action.onClicked.addListener(async tab => {
     const port = s.port = chrome.runtime.connectNative(host);
     port.onDisconnect.addListener(() => {
       const error = chrome.runtime.lastError;
-      release(s, error && !s.connected ? 'OpenCode host unavailable. Run install-tabs.ps1 and share again.' : '');
+      const installer = navigator.platform.startsWith('Mac') ? 'node install-tabs-mac.mjs install' : 'install-tabs.ps1';
+      release(s, error && !s.connected ? 'OpenCode host unavailable. Run ' + installer + ' and share again.' : '');
     });
     port.onMessage.addListener(msg => {
       if (msg.ready) s.connected = true;

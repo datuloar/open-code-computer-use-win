@@ -1,3 +1,4 @@
+import { describeLocal } from './mac-vision.js';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +14,7 @@ function tool(name,description,actions,extra={}){
 }
 const browserFields={
   open:['url','engine','query','resource'],chrome_tab:['url'],edge_tab:['url'],
-  navigate:['url','query'],tree:['query','offset'],read:[],inspect:['ref'],capture:[],
+  navigate:['url','query'],tree:['query','offset'],read:[],inspect:['ref'],capture:[],see:['question'],
   click:['ref'],drag:['frame','x','y','toX','toY'],invoke:['ref'],follow:['ref'],
   toggle:['ref'],expand:['ref'],collapse:['ref'],select:['ref','value'],
   scroll:['ref','value'],key:['ref','value'],set:['ref','value'],append:['ref','value'],
@@ -22,9 +23,9 @@ const browserFields={
 const resources=new Set();
 export const extraTools=[
   tool('session','Open an isolated session. Pass returned session to subsequent calls. Close to release resources.',['open','close']),
-  tool('vision','Use bound inactive target. list returns window IDs. capture returns PNG and one-use frame. ocr reads one window.',['status','list','capture','ocr'],{target:str,window:num}),
+  tool('vision','model_test checks local vision using synthetic digits only. Other window operations require a bound inactive target. list returns window IDs. capture returns PNG and one-use frame. ocr reads one window.',['status','model_test','list','capture','ocr'],{target:str,window:num}),
   tool('input','Experimental. Use target + fresh capture frame, PNG pixel x,y and toX,toY for drag. Only one visible app window. Verify effect separately.',['status','click','drag','key'],{target:str,frame:str,x:num,y:num,toX:num,toY:num,key:{enum:['Up','Down','Left','Right','Space','Tab','Enter','Escape','PageUp','PageDown','Home','End'],type:'string'}}),
-  tool('browser','Open disposable Chromium with url, optional engine and resource. chrome_tab/edge_tab require an explicitly shared origin. tree for refs, read for article, capture for PNG. click with ref or frame+x+y. drag adds toX,toY. Close when done.',Object.keys(browserFields),{url:str,ref:str,value:str,query:str,offset:num,frame:str,x:num,y:num,toX:num,toY:num,engine:{type:'string',enum:['auto','chrome','edge','chromium']},resource:str,jobs:num}),
+  tool('browser','Open disposable Chromium with url, optional engine and resource. chrome_tab/edge_tab require an explicitly shared origin. tree for refs, read for article, capture for PNG, see with question for local vision on a disposable page only. click with ref or frame+x+y. drag adds toX,toY. Close when done.',Object.keys(browserFields),{url:str,ref:str,value:str,query:str,question:{...str,maxLength:2000},offset:num,frame:str,x:num,y:num,toX:num,toY:num,engine:{type:'string',enum:['auto','chrome','edge','chromium']},resource:str,jobs:num}),
   tool('unity','Local Unity bridge. Supply absolute project path. Confirm writes, verify status.',['status','hierarchy','play','pause','resume','step','stop'],{project:str})
 ];
 const browsers=new Set();
@@ -52,7 +53,7 @@ export function validate(name,a){
   const fields={
     input:{status:[],key:['target','frame','key'],click:['target','frame','x','y'],drag:['target','frame','x','y','toX','toY']},
     browser:browserFields,
-    vision:{status:[],list:['target'],capture:['target','window'],ocr:['target','window']},
+    vision:{status:[],model_test:[],list:['target'],capture:['target','window'],ocr:['target','window']},
     unity:Object.fromEntries(schema.properties.action.enum.map(action=>[action,['project']])),
     session:{open:[],close:[]}
   }[name];
@@ -61,6 +62,7 @@ export function validate(name,a){
   for(const field of allowed)if(!['query','offset','engine','resource','jobs'].includes(field)&&!(a.action==='select'&&field==='value')&&!Object.hasOwn(a,field))throw Error('Missing '+field);
   for(const [k,v] of Object.entries(a)){
     if(!['action','session',...allowed].includes(k))throw Error('Unexpected '+k);
+    if(k==='question' && (typeof v!=='string'||!v.trim()||v.length>2000))throw Error('Invalid question');
     const p=Object.hasOwn(schema.properties,k)&&schema.properties[k];
     if(!p || (p.type==='integer'?(!Number.isSafeInteger(v)||v<0):typeof v!=='string') || (p.enum&&!p.enum.includes(v)))throw Error('Unsupported parameter: '+k);
   }
@@ -121,6 +123,7 @@ export function features(approve,check,slot=()=>undefined){
       try{
         let indicatorPID;
         if(browser instanceof MacTab){
+          if(action==='see')throw Error('Local vision is limited to isolated browsers');
           indicatorPID=await approve('tab',-1,['Shared tab',action,browser.origin]);
         }else{
           const url=a.url?new URL(a.url):null;
@@ -129,8 +132,25 @@ export function features(approve,check,slot=()=>undefined){
         }
         signal.throwIfAborted();
         browser.displaySlot=slot();
+        if(action==='see'){
+          const {answer,found,screen_box,screen_point}=await describeLocal(a.question,async signal=>{
+            const {png}=await browser.run({action:'capture',signal});
+            return {png,width:1280,height:800,x:0,y:0};
+          },signal);
+          return {answer,found,browser_box:screen_box,browser_point:screen_point};
+        }
         return await browser.run({action,...args,signal,indicatorPID});
       }catch(err){if(opening||signal.aborted||browser?.closed)await close();throw err}
+    }
+    if(name==='vision' && action==='model_test'){
+      let digits;
+      const result=await describeLocal('Read the four digits. Return only these digits in the answer field.',async signal=>{
+        const image=await native('vision',['model-test'],signal);
+        digits=image.digits;
+        return image;
+      },signal);
+      if(!/^\d{4}$/.test(digits)||result.answer.trim()!==digits)throw Error('Local vision did not recognize the synthetic code');
+      return {verified:true,model:'opencode-vision',digits};
     }
     if(action==='status')return native(name,name==='vision'?['status']:['--status'],signal);
     const b=await check(a.target);

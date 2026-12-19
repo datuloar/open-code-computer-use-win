@@ -27,7 +27,7 @@ func recognize(_ image: CGImage) throws -> JSON {
     return ["width":image.width,"height":image.height,"lines":lines,"truncated":matches.count > 500]
 }
 
-func selftest() throws -> JSON {
+func sample(_ text:String) throws -> NSBitmapImageRep {
     guard let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil, pixelsWide:720, pixelsHigh:150,
             bitsPerSample:8, samplesPerPixel:4, hasAlpha:true, isPlanar:false,
             colorSpaceName:.deviceRGB, bytesPerRow:0, bitsPerPixel:0),
@@ -36,9 +36,14 @@ func selftest() throws -> JSON {
     NSGraphicsContext.current = context
     NSColor.white.setFill()
     NSRect(x:0,y:0,width:720,height:150).fill()
-    ("Window Test 472" as NSString).draw(at:NSPoint(x:25,y:35), withAttributes:[
+    (text as NSString).draw(at:NSPoint(x:25,y:35), withAttributes:[
         .font:NSFont.systemFont(ofSize:64), .foregroundColor:NSColor.black])
     NSGraphicsContext.restoreGraphicsState()
+    return bitmap
+}
+
+func selftest() throws -> JSON {
+    let bitmap = try sample("Window Test 472")
     guard let image = bitmap.cgImage else { throw Failure("Image unavailable") }
     let result = try recognize(image)
     guard let lines = result["lines"] as? [JSON],
@@ -57,6 +62,12 @@ func check(_ app: NSRunningApplication) throws {
 }
 
 @MainActor func run(_ args:[String]) async throws -> JSON {
+    if args == ["model-test"] {
+        let digits = String(Int.random(in:1000...9999))
+        let bitmap = try sample("Code " + digits)
+        guard let data = bitmap.representation(using:.png,properties:[:]) else { throw Failure("PNG unavailable") }
+        return ["digits":digits,"png":data.base64EncodedString(),"width":bitmap.pixelsWide,"height":bitmap.pixelsHigh,"x":0,"y":0]
+    }
     if args == ["selftest"] { return try selftest() }
     if args == ["status"] { return ["screenRecording":CGPreflightScreenCaptureAccess()] }
     if args == ["request-access"] { return ["screenRecording":CGRequestScreenCaptureAccess()] }
