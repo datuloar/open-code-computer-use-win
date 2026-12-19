@@ -1,7 +1,7 @@
 import { ControlLease } from './control-lease.js';
 import { features, extraTools, exclusive, validate } from './mac-tools.js';
 import { spawn } from 'node:child_process';
-import { indicator } from './mac-indicator.js';
+import { indicator, checkHumanStop } from './mac-indicator.js';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -88,6 +88,7 @@ function session(lease){
     }finally{clearTimeout(timer)}
   }
   async function run(name,a,job){
+    if(name==='browser' && a.action!=='close')checkHumanStop();
     if(name==='windows') return ax('apps');
     if(name!=='background'){
       try { return await extra.run(name,a,job.controller.signal); }

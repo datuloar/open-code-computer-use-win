@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +14,12 @@ const errors = {
   45: 'Indicator is no longer visible.',
   46: 'Cannot register the Escape shortcut. Close conflicting shortcuts and retry.'
 };
+
+// The native indicator can close between calls, including before a read.
+export function checkHumanStop() {
+  if (existsSync(join(homedir(), 'Library/Application Support/OpenCodeComputerUse/human-stop')))
+    throw Error(errors[42]);
+}
 
 export function indicator(onStop) {
   let current;
