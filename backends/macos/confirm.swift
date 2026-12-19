@@ -44,42 +44,83 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 guard let screen = NSScreen.screens.first else {exit(1)}
 let area = screen.visibleFrame
-let panel = NSPanel(contentRect:NSRect(x:area.maxX-344,y:area.maxY-68-CGFloat(slot)*56,width:328,height:48),
-    styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+let team = pid == 0
 let backgroundMode = pid != 1
+let panel = NSPanel(contentRect:NSRect(x:area.maxX-344,y:area.maxY-68,width:328,height:48),
+    styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
 panel.ignoresMouseEvents = backgroundMode
 panel.level = .floating
 panel.isOpaque = false
 panel.backgroundColor = .clear
-panel.hasShadow = true
+panel.hasShadow = !team
 panel.hidesOnDeactivate = false
 panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
 let view = panel.contentView!
 view.wantsLayer = true
-view.layer?.cornerRadius = 12
+view.layer?.cornerRadius = team ? 0 : 12
 view.layer?.backgroundColor = NSColor(calibratedWhite:0.09,alpha:0.97).cgColor
-func label(_ y:Int, _ size:CGFloat) -> NSTextField {
+func label(_ x:Int, _ y:Int, _ width:Int, _ size:CGFloat) -> NSTextField {
     let field = NSTextField(labelWithString:"")
-    field.frame = NSRect(x:14,y:y,width:226,height:18)
+    field.frame = NSRect(x:x,y:y,width:width,height:18)
     field.font = .systemFont(ofSize:size,weight:.medium)
     field.textColor = .white
     field.lineBreakMode = .byTruncatingMiddle
     view.addSubview(field)
     return field
 }
-let status = label(24,12)
-let detail = label(5,12)
+let status = team ? label(32,9,92,12) : label(14,24,226,12)
+let detail = team ? label(126,9,205,12) : label(14,5,226,12)
 class Actions:NSObject { @objc func stop(){stopByUser()} }
 let actions = Actions()
-let button = NSButton(title:"Esc · Stop",target:actions,action:#selector(Actions.stop))
-button.frame = NSRect(x:237,y:10,width:86,height:28)
-button.bezelStyle = .rounded
-if backgroundMode {
-    let hint = NSTextField(labelWithString:"Esc · Pause")
-    hint.frame = button.frame
-    hint.textColor = .white
-    view.addSubview(hint)
-} else {view.addSubview(button)}
+let header = label(12,37,206,12)
+header.isHidden = true
+let hint = label(237,team ? 37 : 14,96,12)
+hint.stringValue = "Esc · Pause"
+hint.isHidden = !backgroundMode || team
+if !backgroundMode {
+    let button = NSButton(title:"Esc · Stop",target:actions,action:#selector(Actions.stop))
+    button.frame = NSRect(x:237,y:10,width:86,height:28)
+    button.bezelStyle = .rounded
+    view.addSubview(button)
+}
+let colors: [UInt32] = [0x4CE6C1,0xBC95FF,0xFF976A,0x69D8FF,0xFFE16A,0xFF96CE]
+var composition:[Int] = []
+var nextLayout = 0.0
+var phase = "Working"
+@Sendable func occupied(_ index:Int) -> Bool {
+    if index == slot {return true}
+    let path = directory.appendingPathComponent("panel-\(index)").path
+    let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+    guard fd >= 0 else {return false}
+    defer {close(fd)}
+    return flock(fd,LOCK_SH | LOCK_NB) != 0 && errno == EWOULDBLOCK
+}
+@MainActor func layoutTeam(_ now:Double) {
+    guard team && now >= nextLayout else {return}
+    nextLayout = now+0.25
+    let active = (0..<6).filter(occupied)
+    guard active != composition, let row = active.firstIndex(of:slot) else {return}
+    composition = active
+    let first = row == 0
+    header.isHidden = !first
+    hint.isHidden = !first
+    header.stringValue = "OpenCode   ·   \(active.count) / 6"
+    let rect = NSRect(x:area.maxX-356,y:area.maxY-44-CGFloat(row+1)*34,width:340,height:first ? 62 : 34)
+    panel.setFrame(rect,display:true)
+}
+if team {
+    let agent = label(11,9,18,12)
+    agent.stringValue = String(Array("ABCDEF")[slot])
+    let key = slot == 0 ? "OPENCODE_CU_CURSOR_COLOR" : "OPENCODE_CU_SECOND_CURSOR_COLOR"
+    let raw = ProcessInfo.processInfo.environment[key] ?? ""
+    let color = slot < 2 && raw.count == 7 && raw.first == "#" ? UInt32(raw.dropFirst(),radix:16) ?? colors[slot] : colors[slot]
+    agent.textColor = NSColor(srgbRed:CGFloat(color>>16)/255,green:CGFloat((color>>8)&255)/255,
+                             blue:CGFloat(color&255)/255,alpha:1)
+    agent.font = .monospacedSystemFont(ofSize:13,weight:.bold)
+    MainActor.assumeIsolated {layoutTeam(ProcessInfo.processInfo.systemUptime)}
+    print("SLOT \(slot)")
+    fflush(stdout)
+}
 let launch = ProcessInfo.processInfo.systemUptime
 var visible:Double?
 var pending = false
@@ -154,6 +195,12 @@ ensureHotkey()
 DispatchQueue.global().async {
     while let line = readLine() {
         DispatchQueue.main.async {
+            if team && line.hasPrefix("\u{1E}") {
+                if line == "\u{1E}ready" {phase = "Ready"}
+                if line == "\u{1E}error" {phase = "Error"}
+                return
+            }
+            phase = "Working"
             detail.stringValue = String(line.prefix(150))
             last = ProcessInfo.processInfo.systemUptime
             pending = true
@@ -173,6 +220,7 @@ Timer.scheduledTimer(withTimeInterval:backgroundMode ? 0.008 : 0.02,repeats:true
         if prompt == nil || locked() || !fm.fileExists(atPath:pauseMarker.path) {exit(0)}
         return
     }
+    MainActor.assumeIsolated {layoutTeam(now)}
     ensureHotkey()
     let down = escape()
     if down && !held {MainActor.assumeIsolated {pauseForEscape()}}
@@ -184,7 +232,7 @@ Timer.scheduledTimer(withTimeInterval:backgroundMode ? 0.008 : 0.02,repeats:true
             print("PAUSED")
             fflush(stdout)
         }
-        status.stringValue = "OpenCode  ·  Paused"
+        status.stringValue = team ? "Paused" : "OpenCode  ·  Paused"
         status.textColor = .systemOrange
         last = now
         if !announced {visible = nil}
@@ -205,8 +253,12 @@ Timer.scheduledTimer(withTimeInterval:backgroundMode ? 0.008 : 0.02,repeats:true
     if visible == nil { visible = now }
     let remaining = Int(ceil(Double(seconds)-(now-visible!)))
     status.textColor = remaining > 0 ? .systemOrange : .systemGreen
-    let agent = pid == 0 ? "OpenCode " + String("ABCDEF".dropFirst(slot).prefix(1)) : "OpenCode"
-    status.stringValue = remaining > 0 ? "\(agent)  ·  Starting in \(remaining) s" : "\(agent)  ·  Active"
+    if team {
+        if phase == "Error" {status.textColor = .systemOrange}
+        status.stringValue = remaining > 0 ? "Start in \(remaining) s" : phase
+    } else {
+        status.stringValue = remaining > 0 ? "OpenCode  ·  Starting in \(remaining) s" : "OpenCode  ·  Active"
+    }
     if remaining <= 0 && pending {
         announced = true
         pending = false

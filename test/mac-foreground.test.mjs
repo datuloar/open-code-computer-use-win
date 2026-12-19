@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {foregroundTools,foreground,validateForeground} from '../src/mac-foreground.js';
 
 test('macOS foreground tools reject ambiguous targets and incomplete arguments',()=>{
-  assert.equal(foregroundTools.length,15);
+  assert.equal(foregroundTools.length,17);
   for(const [name,args] of [
-    ['focus',{}],['focus',{window:'Calculator',pid:42}],['tap',{text:'ok',ref:'other'}],
+    ['wait_window',{window:'Test',seconds:31}],['display',{x:0}],['focus',{}],['focus',{window:'Calculator',pid:42}],['tap',{text:'ok',ref:'other'}],
     ['click',{x:1}],['scroll',{notches:0}],['scroll',{notches:1,x:5}],
     ['type',{text:'a'.repeat(2001)}],['press',{keys:'a',pid:-1}],
     ['screenshot',{x:0,y:2}],['wait',{seconds:31}],['wait',{seconds:0,role:'button'}],

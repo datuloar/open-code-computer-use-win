@@ -3,7 +3,7 @@ import AppKit
 // Receives the same 40-byte little-endian header and PNG as the Windows helper.
 let packet = FileHandle.standardInput.readDataToEndOfFile()
 guard packet.count >= 64, packet.count <= 8_000_040,
-      CommandLine.arguments.count == 2, let slot = Int(CommandLine.arguments[1]),
+      [2,4].contains(CommandLine.arguments.count), let slot = Int(CommandLine.arguments[1]),
       (0..<6).contains(slot) else { exit(1) }
 func field(_ index: Int) -> Int {
     packet.withUnsafeBytes { Int(Int32(littleEndian: $0.loadUnaligned(fromByteOffset: 4*index, as: Int32.self))) }
@@ -16,7 +16,7 @@ guard field(0) == packet.count - 40, actions.indices.contains(field(1)),
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 guard let area = NSScreen.screens.first?.visibleFrame else { exit(1) }
-let scale = min(0.30, (area.width-56)/3840, (area.height-130)/1600)
+let scale = min(0.30, (area.width-56)/3840, (area.height-346)/1600)
 guard scale > 0 else { exit(1) }
 let width = 1280*scale, height = 800*scale
 let left = slot%3 == 0 ? area.minX+12 : slot%3 == 1 ? area.maxX-width-12 : area.midX-width/2
@@ -54,7 +54,7 @@ view.addSubview(label)
 func point(_ index:Int) -> CGPoint {
     CGPoint(x:CGFloat(field(index))*scale,y:height-CGFloat(field(index+1))*scale)
 }
-func draw(_ path:CGPath, _ stroke:NSColor, _ fill:NSColor, _ weight:CGFloat) {
+@discardableResult func draw(_ path:CGPath, _ stroke:NSColor, _ fill:NSColor, _ weight:CGFloat) -> CAShapeLayer {
     let shape = CAShapeLayer()
     shape.path = path
     shape.strokeColor = stroke.cgColor
@@ -62,6 +62,7 @@ func draw(_ path:CGPath, _ stroke:NSColor, _ fill:NSColor, _ weight:CGFloat) {
     shape.lineWidth = weight
     shape.lineJoin = .round
     view.layer?.addSublayer(shape)
+    return shape
 }
 let end = point(4)
 if field(1) == 1 {
@@ -81,7 +82,19 @@ for delta in [(5,21),(9,14),(16,21),(20,17),(13,10),(21,7)] {
                              y:end.y+CGFloat(delta.1)*(end.y<22 ? 1:-1)))
 }
 arrow.closeSubpath()
-draw(arrow,.black,tint,1.5)
+let cursor = draw(arrow,.black,tint,1.5)
+if CommandLine.arguments.count == 4,
+   let x=Int(CommandLine.arguments[2]), let y=Int(CommandLine.arguments[3]),
+   (0..<1280).contains(x), (0..<800).contains(y) {
+    let drag = field(1)==1
+    let start = CGPoint(x:CGFloat(x)*scale,y:height-CGFloat(y)*scale)
+    let path = CAKeyframeAnimation(keyPath:"position")
+    let points = drag ? [start,point(2),end] : [start,end]
+    path.values = points.map { NSValue(point:NSPoint(x:$0.x-end.x,y:$0.y-end.y)) }
+    path.duration = drag ? 0.65 : 0.24
+    path.calculationMode = .paced
+    cursor.add(path,forKey:"travel")
+}
 panel.orderFrontRegardless()
 panel.displayIfNeeded()
 guard panel.isVisible else { exit(1) }

@@ -16,3 +16,4 @@ await import('./mac-foreground.test.mjs');
 await import('./mac-preview.mjs');
 await import('./mac-modes.test.mjs');
 await import('./mac-vision.test.mjs');
+await import('./mac-compat.test.mjs');

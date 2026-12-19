@@ -41,12 +41,17 @@ function macBudget(capacity,jobs) {
 }
 
 export class MacPipe extends ChromiumPipe {
-  async start() {
+  executable() {
     const engine = this.engine;
     const names = {chrome:'Google Chrome', edge:'Microsoft Edge', chromium:'Chromium'};
     const exe = (engine === 'auto' ? Object.values(names) : [names[engine]])
       .map(name => `/Applications/${name}.app/Contents/MacOS/${name}`).find(path => existsSync(path));
     if (!exe) throw Error('Install Chrome, Edge or Chromium in /Applications');
+    return exe;
+  }
+
+  async start() {
+    const exe = this.executable();
     this.base = realpathSync(tmpdir());
     this.profile = mkdtempSync(join(this.base, 'opencode-cu-web-'));
     const child = this.child = spawn(exe, ['--use-mock-keychain', '--disable-component-update', ...this.launchOptions()],

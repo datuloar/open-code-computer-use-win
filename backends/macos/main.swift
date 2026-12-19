@@ -56,7 +56,7 @@ func inspect(_ app:NSRunningApplication) throws -> Object {
     var visited = Set<AXUIElement>()
     func walk(_ e:Element,_ depth:Int) {
         guard visited.insert(e).inserted else {return}
-        if depth > 24 || rows.count >= 400 || ProcessInfo.processInfo.systemUptime > deadline {
+        if depth > 24 || rows.count >= 1200 || ProcessInfo.processInfo.systemUptime > deadline {
             truncated = true
             return
         }
@@ -65,7 +65,7 @@ func inspect(_ app:NSRunningApplication) throws -> Object {
         let id = UUID().uuidString
         let field = ["AXTextField","AXTextArea"].contains(role)
         let value = field ? read(e,"AXValue") as? String : nil
-        let original = value.flatMap { $0.count <= 300 ? $0 : nil }
+        let original = value.flatMap { $0.utf16.count <= 4000 ? $0 : nil }
         targets[id] = Target(app:app,element:e,role:role,identity:identity(e),original:original)
         var actions:CFArray?
         AXUIElementCopyActionNames(e,&actions)
@@ -77,13 +77,13 @@ func inspect(_ app:NSRunningApplication) throws -> Object {
         if role == "AXCheckBox" || role == "AXRadioButton" {row["checked"] = read(e,"AXValue") as? Int}
         if ["AXTextField","AXTextArea","AXStaticText"].contains(role) {
             let content = field ? value ?? "" : read(e,"AXValue") as? String ?? ""
-            row["value"] = String(content.prefix(300))
-            row["valueTruncated"] = content.count > 300
+            row["value"] = String(content.prefix(field ? 4000 : 300))
+            row["valueTruncated"] = field ? content.utf16.count > 4000 : content.count > 300
             row["editable"] = original != nil && writable(e)
         }
         rows.append(row)
         for child in read(e,"AXChildren") as? [Element] ?? [] {
-            if rows.count >= 400 || ProcessInfo.processInfo.systemUptime > deadline { truncated = true; break }
+            if rows.count >= 1200 || ProcessInfo.processInfo.systemUptime > deadline { truncated = true; break }
             walk(child,depth+1)
         }
     }
@@ -160,13 +160,15 @@ func call(_ name:String,_ args:Object) throws -> Object {
         result["accepted"] = true
     } else if name == "set_text",let text = args["text"] as? String,
               ["AXTextField","AXTextArea"].contains(t.role), writable(e) {
-        guard let old = t.original,let current = read(e,"AXValue") as? String,
+        guard text.utf16.count <= 4000, let old = t.original,let current = read(e,"AXValue") as? String,
               current.utf8.elementsEqual(old.utf8), background(t) else { throw Failure("Field changed or truncated") }
         let status = AXUIElementSetAttributeValue(e,"AXValue" as CFString,text as CFString)
         guard status == .success else { throw Failure("AXValue status \(status.rawValue). Inspect before retrying.") }
         result["verified"] = (read(e,"AXValue") as? String) == text
     } else { throw Failure("Unsupported operation or field") }
-    result["frontmostAfter"] = focus()
+    let after = focus()
+    guard before == after else { throw Failure("Active app changed. Inspect the result before continuing.") }
+    result["frontmostAfter"] = after
     return result
 }
 if CommandLine.arguments.contains("--trusted") {exit(AXIsProcessTrusted() ? 0 : 1)}

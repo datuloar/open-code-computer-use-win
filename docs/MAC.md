@@ -1,5 +1,15 @@
 # OpenCode Computer Use on macOS
 
+## Choose a launch mode
+
+See the [menu app and installation guide](MAC_INSTALL.md) for a persistent connection, or use the process-local launcher below. Run `./mac-opencode doctor` and `./mac-opencode self-test` to check the current installation.
+
+- `./mac-opencode --windowless` restricts the computer adapter to session management, capacity, browser status, a synthetic vision test and stop. No desktop control or normal browser navigation is available. Other plugins and the OpenCode shell have their own permissions.
+- `./mac-opencode` supports isolated browsing and native Accessibility. Actual writes have a visible indicator. Apps can react to an accessibility action by showing their own windows.
+- `./mac-opencode --targeted` additionally permits experimental process-directed input. Use only on a dedicated test desktop.
+- `./mac-opencode --local-vision` can be combined with these modes. It checks installed model weights, starts llama-server on a private Unix socket for one request and unloads it afterward. This requires a recent llama.cpp with Unix socket support. Use `./mac-opencode --windowless --local-vision cli vision model_test` for a synthetic check.
+- [CLI and MCP compatibility](MAC_CLI.md) lists the available commands.
+
 ## Setup
 
 Use macOS 14.2 or newer in a logged-in graphical session. Install Xcode Command Line Tools, Node.js 18 or newer and OpenCode. Install Chrome, Edge or Chromium in /Applications for isolated browsing. Use a stable path for this repository.

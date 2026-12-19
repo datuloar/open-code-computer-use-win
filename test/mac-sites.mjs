@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const sites = {
-  safety: null, preview: null, permissions: null, tab: null, extension: null, model: null, qwen: null, native: null, foreground: null, unity: null,
+  safety: null, preview: null, permissions: null, tab: null, extension: null, model: null, qwen: null, six: null, edgeTab: null, native: null, foreground: null, unity: null,
   5: 'https://www.wikipedia.org/',
   6: 'https://www.selenium.dev/selenium/web/web-form.html',
   7: 'https://news.ycombinator.com/',
@@ -22,7 +22,7 @@ const keys = process.argv.slice(interactive?4:3);
 if(keys.includes('foreground') && !interactive)
   throw Error('The foreground fixture uses the real mouse and keyboard. Use --allow-foreground on a dedicated desktop only.');
 if (process.platform !== 'darwin' || process.argv[2] !== '--live' || !keys.every(k => Object.hasOwn(sites, k)))
-  throw Error('Use node test/mac-sites.mjs --live [--allow-foreground] [5 6 7 8 safety preview permissions tab extension model qwen native foreground unity] for live web tests on macOS');
+  throw Error('Use node test/mac-sites.mjs --live [--allow-foreground] [5 6 7 8 safety preview permissions tab extension edgeTab model qwen six native foreground unity] for live web tests on macOS');
 
 function controls(tree, role, label) {
   return Array.from(tree.text.matchAll(/^\[([^\]]+)\] (\w+) "([^"]*)"/gm))
@@ -48,6 +48,24 @@ function* searchWikipedia(page,session) {
 }
 
 function* steps(id,digits) {
+  if(id==='six'){
+    const capacity=yield {action:'capacity',jobs:6};
+    assert.equal(capacity.limit,6);
+    console.log('Browser admission',capacity);
+    const sessions=new Set();
+    for(let i=0;i<6;i++){
+      const {session}=yield {tool:'computer_session',action:'open'};
+      assert(session);
+      sessions.add(session);
+    }
+    assert.equal(sessions.size,6);
+    for(const session of sessions){
+      const state=yield {action:'sessions',session};
+      assert.equal(state.current,false);
+      assert((yield {tool:'computer_session',action:'close',session}).closed);
+    }
+    return;
+  }
   if(id==='qwen'){
     const result=yield {tool:'computer_vision',action:'model_test'};
     assert.equal(result.verified,true);
@@ -144,8 +162,8 @@ function* steps(id,digits) {
     yield tool('indicator',{action:'stop'});
     return;
   }
-  if(id==='extension'){
-    const page=yield {action:'chrome_tab',url:sites.extension};
+  if(id==='extension'||id==='edgeTab'){
+    const page=yield {action:id==='edgeTab'?'edge_tab':'chrome_tab',url:sites.extension};
     const ref=select(page,'Edit',/^Note$/);
     yield {action:'set',ref,value:'background test'};
     const tree=yield {action:'tree'};
@@ -255,6 +273,7 @@ async function scenario(id) {
   const digits = String(randomInt(1000,10000));
   const iterator = steps(id,digits);
   const secret = randomUUID();
+  const login = randomUUID();
   let host, extension, shared;
   let previous, failure, complete = false, timer, force;
   const folder = mkdtempSync(join(tmpdir(), 'mac-sites-'));
@@ -264,7 +283,9 @@ async function scenario(id) {
       response.end('<body style="font:bold 200px Arial;text-align:center;line-height:700px">'+digits+'</body>');
       return;
     }
-    if (id==='extension' && request.method==='GET' && ['/fixture','/detail'].includes(request.url)) {
+    if ((id==='extension'||id==='edgeTab') && request.method==='GET' && ['/fixture','/detail'].includes(request.url)) {
+      if(request.url==='/fixture')response.setHeader('Set-Cookie','fixture='+login+'; HttpOnly; SameSite=Strict; Path=/');
+      else if(request.headers.cookie!=='fixture='+login)return response.writeHead(403).end();
       response.writeHead(200,{'Content-Type':'text/html'});
       response.end(request.url==='/fixture' ? '<input aria-label="Note"><a href="/detail">Next</a>' : '<button>Finished</button>');
       return;
@@ -287,6 +308,11 @@ async function scenario(id) {
       for await (const chunk of request) chunks.push(chunk);
       const input = JSON.parse(Buffer.concat(chunks));
       if (!failure && !complete && input.tools?.some(t => t.function?.name === 'computer_browser')) {
+        if(id==='qwen'||id==='six'){
+          const tools=input.tools.map(t=>t.function).filter(t=>t?.name?.startsWith('computer_'));
+          assert.deepEqual(tools.map(t=>t.name).sort(),['computer_browser','computer_indicator','computer_session','computer_vision']);
+          assert.deepEqual(tools.find(t=>t.name==='computer_browser').parameters.properties.action.enum,['sessions','capacity']);
+        }
         if(id==='safety'){
           const names=input.tools.map(t=>t.function?.name);
           for(const key of ['browser','unity','background','vision','session'])assert(names.includes('computer_'+key));
@@ -308,7 +334,7 @@ async function scenario(id) {
         const step = iterator.next(result);
         complete = step.done;
         task = step.value;
-        if(id==='extension' && task?.action==='follow'){
+        if((id==='extension'||id==='edgeTab') && task?.action==='follow'){
           assert.equal(await shared.read("document.querySelector('input')?.value"),'background test');
           assert(await shared.read('document.hidden && !document.hasFocus() && window.fixtureFocus===0'));
         }
@@ -333,8 +359,8 @@ async function scenario(id) {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     if(id==='model')sites.model='http://127.0.0.1:'+server.address().port+'/fixture';
-    if(id==='extension'){
-      extension=tabFixture('chrome');
+    if(id==='extension'||id==='edgeTab'){
+      extension=tabFixture(id==='edgeTab'?'edge':'chrome');
       console.log(await extension.open());
       shared=await extension.share('http://127.0.0.1:'+server.address().port+'/fixture');
       sites.extension=shared.origin;
@@ -383,7 +409,7 @@ async function scenario(id) {
         models:{local:{name:'Local fixture',tool_call:true,limit:{context:131072,output:2048}}}
       }}
     };
-    const child = spawn(resolve('mac-opencode'), [...(id==='foreground'&&interactive?['--foreground']:[]),'run','--format','json','--model',config.model,
+    const child = spawn(resolve('mac-opencode'), [...(id==='foreground'&&interactive?['--foreground']:id==='qwen'?['--windowless','--local-vision']:id==='six'?['--windowless']:[]),'run','--format','json','--model',config.model,
       '--title','Browser fixture ' + id,'--dir',folder,'Run browser test ' + id], {
       stdio:['ignore','pipe','pipe'],
       env:{...process.env,XDG_CONFIG_HOME:join(folder,'config'),XDG_CACHE_HOME:join(folder,'cache'),
@@ -424,7 +450,7 @@ async function scenario(id) {
   }
 }
 
-for (const key of keys.length ? keys : Object.keys(sites).filter(k=>!['native','foreground','unity','extension','model','qwen'].includes(k))) {
+for (const key of keys.length ? keys : Object.keys(sites).filter(k=>!['native','foreground','unity','extension','model','qwen','six','edgeTab'].includes(k))) {
   try { await scenario(key); }
   catch (error) {
     process.exitCode = 1;

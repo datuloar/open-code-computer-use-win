@@ -2,12 +2,29 @@
 set -eu
 root="$(cd "$(dirname "$0")" && pwd)"
 if [[ ${1:-} == resume ]]; then exec "$root/backends/macos/confirm" resume; fi
-# Interactive desktop access must be requested at launch, never inherited.
-export OPENCODE_CU_MAC_FOREGROUND=0
-if [[ ${1:-} == --foreground ]]; then
-  export OPENCODE_CU_MAC_FOREGROUND=1
+export OPENCODE_CU_MAC_FOREGROUND=0 OPENCODE_CU_MAC_TARGETED=0
+export OPENCODE_CU_MAC_WINDOWLESS=0 OPENCODE_CU_MAC_LOCAL_VISION=0
+while (($#)); do
+  case "$1" in
+    --foreground) export OPENCODE_CU_MAC_FOREGROUND=1 ;;
+    --targeted) export OPENCODE_CU_MAC_TARGETED=1 ;;
+    --windowless) export OPENCODE_CU_MAC_WINDOWLESS=1 ;;
+    --local-vision) export OPENCODE_CU_MAC_LOCAL_VISION=1 ;;
+    *) break ;;
+  esac
   shift
+done
+if [[ $OPENCODE_CU_MAC_WINDOWLESS == 1 && ( $OPENCODE_CU_MAC_FOREGROUND == 1 || $OPENCODE_CU_MAC_TARGETED == 1 ) ]]; then
+  echo 'Windowless mode excludes input modes' >&2
+  exit 2
 fi
+case "${1:-}" in
+  doctor|self-test) exec node "$root/src/mac-setup.js" "$@" ;;
+  cli)
+    shift
+    if [[ $OPENCODE_CU_MAC_FOREGROUND == 1 ]]; then set -- --foreground "$@"; fi
+    exec node "$root/src/cli.js" "$@" ;;
+esac
 bin=$(command -v opencode || true)
 if [[ -z "$bin" ]]; then
   bin="$root/../OpenCode/node_modules/opencode-darwin-$(node -p process.arch)/bin/opencode"
@@ -18,6 +35,12 @@ import {pathToFileURL} from 'node:url';
 const config=JSON.parse(process.env.OPENCODE_CONFIG_CONTENT||'{}');
 const {configure}=await import(pathToFileURL(process.argv[2]+'/src/macos.js'));
 configure(config,process.execPath);
+const server=config.mcp.computer;
+server.environment??={};
+for(const flag of ['WINDOWLESS','TARGETED','FOREGROUND','LOCAL_VISION']){
+  const name='OPENCODE_CU_MAC_'+flag;
+  server.environment[name]=process.env[name];
+}
 const url=pathToFileURL(process.argv[2]+'/opencode/plugin.js').href;
 config.plugin??=[];
 if(!config.plugin.some(entry=>(Array.isArray(entry)?entry[0]:entry)===url))

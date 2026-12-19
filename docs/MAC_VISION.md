@@ -23,3 +23,7 @@ Only use a test window or a window the user explicitly wants inspected. A captur
 | `ocr PID WINDOWID` | Pixel dimensions, `truncated` and up to 500 `lines` with text, confidence and image-local pixel bounds measured from top left |
 
 Select a live, inactive app. Window IDs are scoped to its PID and rechecked against ScreenCaptureKit. The helper lists on-screen, normal-layer windows, including covered windows when available. Minimized, protected and off-Space windows may be unavailable or blank. Cursor, child windows and window shadows are excluded. The longest output side is at most 1920 pixels and the PNG limit is 8 MiB. OCR requests English and Russian when supported. Separate calls capture separate frames, so refresh before using stale coordinates. Failures produce a diagnostic on stderr and a nonzero exit status.
+
+## Local questions about a single window
+
+Use `computer_vision` with action `see`, a bound target, a window ID from list and a question. Exact-title bindings are limited to one stable window ID. The tool rechecks the target and window before returning. Coordinates in window_box and window_point refer to the captured image. Only the local model receives the PNG. The description may reach your OpenCode provider. See [launch modes](MAC.md).

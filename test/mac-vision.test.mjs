@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validate } from '../src/mac-tools.js';
+import { boundWindows, validate } from '../src/mac-tools.js';
 import { describeLocal } from '../src/mac-vision.js';
 
 test('browser vision accepts a bounded question and no caller-supplied image or destination',()=>{
@@ -39,4 +39,13 @@ test('vision model self-test rejects target, question and image parameters',()=>
   validate('vision',{action:'model_test'});
   for(const field of ['target','window','question','png','url'])
     assert.throws(()=>validate('vision',{action:'model_test',[field]:'input'}),/Unexpected/);
+});
+
+test('window vision limits a title binding to one stable window ID',()=>{
+  const binding={window:'A'};
+  const a={id:1,title:'A'}, b={id:2,title:'B'}, next={id:3,title:'A'};
+  assert.deepEqual(boundWindows(binding,[a,b]),[a]);
+  for(const rows of [[b],[a,next],[next]])assert.throws(()=>boundWindows(binding,rows),/Bound window/);
+  validate('vision',{action:'see',target:'fixture',window:1,question:'Describe it'});
+  assert.throws(()=>validate('vision',{action:'see',target:'fixture',question:'Describe it'}));
 });

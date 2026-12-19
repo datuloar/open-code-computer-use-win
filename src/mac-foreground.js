@@ -8,7 +8,7 @@ import { checkHumanStop } from './mac-indicator.js';
 const descriptions = {
   screenshot: 'Return a PNG of the main display or a region in macOS points. Use the smallest region possible.',
   read_text: 'Read text using Apple Vision OCR. Returns screen coordinates in macOS points.',
-  see: 'Ask local opencode-vision at 127.0.0.1:19472 about a screen region. Requires a running server.',
+  see: 'Ask local vision about a screen region. Use --local-vision or a trusted loopback server.',
   ui_tree: 'Read the active window AX tree with screen points and refs. PID or title must match.',
   tap: 'Click a unique visible active control or invoke its AXPress action. Refresh refs after changes.',
   press: 'Press a key or chord, e.g. enter or cmd+l, in the active app. Escape is reserved.',
@@ -24,6 +24,14 @@ export const foregroundTools = TOOLS.filter(t => !['indicator','background','win
       session:{type:'string'}
     }}
   }));
+
+foregroundTools.push(
+  {name:'display',description:'Primary display dimensions in macOS points and pixels.',
+    inputSchema:{type:'object',properties:{session:{type:'string'}},required:[],additionalProperties:false}},
+  {name:'wait_window',description:'Wait for a unique exact visible window title without activating it.',
+    inputSchema:{type:'object',properties:{session:{type:'string'},window:{type:'string'},seconds:{type:'integer',minimum:1,maximum:30}},
+      required:['window','seconds'],additionalProperties:false}}
+);
 
 export function validateForeground(name, args) {
   const schema = foregroundTools.find(t => t.name === name)?.inputSchema;
@@ -80,6 +88,16 @@ export async function foreground(name,args,signal,expectedPID) {
     args = {...args,pid:expectedPID};
   }
   if (name==='see') return describeLocal(args.question,s=>helper('screenshot',args,s),signal);
+  if (name==='wait_window'){
+    const end=performance.now()+args.seconds*1000;
+    do{
+      const result=await helper(name,args,signal);
+      if(performance.now()>end)break;
+      if(result.found)return result;
+      await delay(200,undefined,{signal});
+    }while(performance.now()<end);
+    throw Error('Window wait timed out');
+  }
   if (name!=='wait') return helper(name,args,signal);
   if (!args.text) {
     await delay(args.seconds*1000,undefined,{signal});

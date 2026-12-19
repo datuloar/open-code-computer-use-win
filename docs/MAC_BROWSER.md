@@ -32,6 +32,10 @@ Use computer_browser chrome_tab or edge_tab with the exact HTTPS origin and no p
 
 Run `node test/mac-sites.mjs --live extension` after host registration. This loads the unpacked extension into a new headless Chrome profile, grants access to a loopback fixture using the test action, switches to another test tab, and runs OpenCode against the hidden page. It verifies a field change, same-origin navigation, visibility, focus and release. No personal profile or manual share is required for the fixture.
 
-For a windowless check with the server running, use `node test/mac-sites.mjs --live qwen`. OpenCode calls `computer_vision` with `{"action":"model_test"}`. Swift renders random digits into an in-memory bitmap. The tool checks the response against the original digits. No Screen Recording permission, browser session, window or input is involved.
+For a windowless check with the weights installed and automatic server management, use `node test/mac-sites.mjs --live qwen`. OpenCode calls `computer_vision` with `{"action":"model_test"}`. Swift renders random digits into an in-memory bitmap. The tool checks the response against the original digits. No Screen Recording permission, browser session, window or input is involved.
 
 Run `node test/mac-sites.mjs --live model` with the verified local server running. OpenCode asks for four random digits displayed on a loopback page. The question contains no answer. Browser scenarios use the normal visible countdown. All scenarios use a scripted OpenCode provider. Both vision checks use real local image inference.
+
+See [the activity board](MAC_TEAM.md) for per-agent status. Run `node test/mac-sites.mjs --live six` to test six OpenCode session tokens with no browser actions. Run `node test/mac-profiles.mjs --headless` to check blank Chrome profiles subject to capacity. No input is sent to the pages.
+
+With registered tab hosts, run `node test/mac-share.mjs --headless chrome` or replace chrome with edge. This checks a synthetic signed-in loopback tab, extension activation, inactivity and revocation without issuing shared-tab controls. For a full Edge run with a visible indicator use `node test/mac-sites.mjs --live edgeTab`. Tests can select a verified, unpacked Microsoft Edge.app with OCU_TEST_EDGE_APP.

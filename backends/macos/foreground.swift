@@ -384,6 +384,20 @@ func capture(_ name:String,_ args:JSON) async throws -> JSON {
 @MainActor func run(_ name:String,_ args:JSON) async throws -> JSON {
     try checkStop()
     if ["screenshot","read_text"].contains(name) {return try await capture(name,args)}
+    if name=="display" {
+        let id = CGMainDisplayID()
+        let rect = CGDisplayBounds(id)
+        return ["width":rect.width,"height":rect.height,"pixelWidth":CGDisplayPixelsWide(id),"pixelHeight":CGDisplayPixelsHigh(id)]
+    }
+    if name=="wait_window" {
+        guard let title = args["window"] as? String, !title.isEmpty, CGPreflightScreenCaptureAccess(),
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [JSON]
+              else {throw Failure("Expected a visible title and screen recording permission")}
+        let matches = windows.filter { ($0[kCGWindowLayer as String] as? Int)==0 && ($0[kCGWindowName as String] as? String)==title }
+        guard matches.count <= 1 else {throw Failure("Ambiguous window title")}
+        guard let match = matches.first,let pid = match[kCGWindowOwnerPID as String] as? Int else {return ["found":false]}
+        return ["found":true,"pid":pid,"window":title]
+    }
     if name=="activePID" {return ["pid":front()]}
     guard AXIsProcessTrusted() else {throw Failure("Accessibility permission required for launcher")}
     if name=="focus" {return try await focus(args)}

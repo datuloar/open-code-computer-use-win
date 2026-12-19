@@ -8,6 +8,12 @@ import { ChromiumPipe } from '../src/chromium-pipe.js';
 import { extensionId, offeredTab } from '../src/tab-protocol.js';
 
 class ExtensionFixture extends (process.platform === 'darwin' ? MacPipe : ChromiumPipe) {
+  executable() {
+    if (this.engine === 'edge' && process.env.OCU_TEST_EDGE_APP)
+      return join(process.env.OCU_TEST_EDGE_APP, 'Contents/MacOS/Microsoft Edge');
+    return super.executable();
+  }
+
   launchOptions() {
     if (process.platform === 'darwin') {
       const file = 'win.opencode.computer_use.json';
@@ -61,7 +67,7 @@ export function tabFixture(app, beforeSwitch) {
       return status === 'ON';
     }, 'armed native host');
     await evaluate(workerId, 'globalThis.fixtureActivations=0;globalThis.fixtureCreated=0');
-    assert(await read('document.hidden && !document.hasFocus()'));
+    await until(() => read('document.hidden && !document.hasFocus()'), 'inactive shared document');
     await read('window.fixtureFocus = 0;document.addEventListener("visibilitychange",()=>{if(!document.hidden)window.fixtureFocus++})');
     assert(offeredTab(app, origin));
     return { targetId, read, origin };

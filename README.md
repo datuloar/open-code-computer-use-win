@@ -1,6 +1,6 @@
 # OpenCode Computer Use for Windows
 
-**macOS:** [Setup, permissions and session controls](docs/MAC.md) · [Optional local Unity integration](docs/MAC_UNITY.md)
+**macOS:** [Setup, permissions and session controls](docs/MAC.md) · [Menu app and DMG](docs/MAC_INSTALL.md) · [CLI](docs/MAC_CLI.md) · [Optional local Unity integration](docs/MAC_UNITY.md)
 
 [![Windows checks](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/datuloar/open-code-computer-use-win?label=release)](https://github.com/datuloar/open-code-computer-use-win/releases/latest)

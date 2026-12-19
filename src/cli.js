@@ -37,6 +37,7 @@ function refuseOffWindows() {
 }
 
 async function main(argv) {
+  if (process.platform === 'darwin') return (await import('./mac-cli.js')).macCLI(argv);
   const [name, ...args] = argv;
   if (!name || HELP_FLAGS.includes(name)) {
     console.log(renderHelp());

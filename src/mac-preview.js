@@ -14,9 +14,11 @@ export class MacPreview {
   async show(slot, task, box, data, signal) {
     const packet = previewPacket(task, box, data);
     if (!packet || signal?.aborted) return false;
+    const origin=this.lastPoint ?? [640,400];
+    this.lastPoint=[packet.readInt32LE(16),packet.readInt32LE(20)];
     this.close();
     return new Promise(resolve => {
-      const child = this.child = spawn(helper, [String(slot)], { stdio: ['pipe','pipe','ignore'] });
+      const child = this.child = spawn(helper, [String(slot),...origin.map(String)], { stdio: ['pipe','pipe','ignore'] });
       let settled = false;
       const finish = shown => {
         if (settled) return;
