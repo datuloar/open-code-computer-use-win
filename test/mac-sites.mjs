@@ -1,24 +1,27 @@
 import { frameMessage, decoder, extensionId } from '../src/tab-protocol.js';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readdirSync, mkdirSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const sites = {
-  preview: null, permissions: null, tab: null, native: null, foreground: null,
+  safety: null, preview: null, permissions: null, tab: null, native: null, foreground: null, unity: null,
   5: 'https://www.wikipedia.org/',
   6: 'https://www.selenium.dev/selenium/web/web-form.html',
   7: 'https://news.ycombinator.com/',
   8: 'https://the-internet.herokuapp.com/add_remove_elements/'
 };
-const keys = process.argv.slice(3);
+const interactive=process.argv[3]==='--allow-foreground';
+const keys = process.argv.slice(interactive?4:3);
+if(keys.includes('foreground') && !interactive)
+  throw Error('The foreground fixture uses the real mouse and keyboard. Use --allow-foreground on a dedicated desktop only.');
 if (process.platform !== 'darwin' || process.argv[2] !== '--live' || !keys.every(k => Object.hasOwn(sites, k)))
-  throw Error('Use node test/mac-sites.mjs --live [5 6 7 8 preview permissions tab native foreground] for live web tests on macOS');
+  throw Error('Use node test/mac-sites.mjs --live [--allow-foreground] [5 6 7 8 safety preview permissions tab native foreground unity] for live web tests on macOS');
 
 function controls(tree, role, label) {
   return Array.from(tree.text.matchAll(/^\[([^\]]+)\] (\w+) "([^"]*)"/gm))
@@ -44,6 +47,26 @@ function* searchWikipedia(page,session) {
 }
 
 function* steps(id) {
+  if(id==='unity'){
+    const project=process.env.UNITY_DISPOSABLE_PROJECT;
+    assert(project?.startsWith('/') && project.endsWith('/unity-test'),'Set UNITY_DISPOSABLE_PROJECT to an empty batch project ending in /unity-test');
+    assert(!readdirSync(join(project,'Assets')).length,'Expected empty Assets');
+    const call=action=>({tool:'computer_unity',project,action});
+    const state=yield call('status');
+    assert(state.pid>1 && !state.active && !state.busy && !state.playing);
+    const command=execFileSync('/bin/ps',['-p',String(state.pid),'-o','command='],{encoding:'utf8'});
+    assert(command.includes('/Unity.app/Contents/MacOS/Unity ') && command.includes(' -batchmode ') &&
+      command.includes(' -projectPath '+project+' '),'Expected the disposable batch Editor');
+    assert(Array.isArray((yield call('hierarchy')).objects));
+    for(const action of ['play','pause','step','resume','stop']){
+      const result=yield call(action);
+      assert(result.verified && result.pid===state.pid);
+      console.log('Verified',action,result.frame);
+    }
+    assert(!(yield call('status')).playing);
+    yield {tool:'computer_indicator',action:'stop'};
+    return;
+  }
   if(id==='native'||id==='foreground'){
     const pid=fixture.nativePID;
     const tool=(name,args={})=>({tool:'computer_'+name,...args});
@@ -77,11 +100,14 @@ function* steps(id) {
     const field=tree.elements.find(e=>e.identifier==='TestField');
     const root=tree.elements.find(e=>e.role==='AXWindow');
     assert(field && button && root,JSON.stringify([...new Set(tree.elements.map(e=>e.role))]));
-    const region={x:root.x-205,y:root.y-140,width:390,height:90};
+    const heading=tree.elements.find(e=>e.role==='AXStaticText' && e.value==='Window Test 472');
+    assert(heading,'Expected test heading in AX tree');
+    const region={pid,x:Math.floor(heading.x-heading.width/2)-6,y:Math.floor(heading.y-heading.height/2)-6,
+      width:Math.ceil(heading.width)+12,height:Math.ceil(heading.height)+12};
     const screenshot=yield tool('screenshot',region);
-    assert.equal(screenshot.width,390);
+    assert.equal(screenshot.width,region.width);
     const text=yield tool('read_text',region);
-    assert(JSON.stringify(text).includes('Window Test 472'));
+    assert(text.lines.some(row=>row.text==='Window Test 472'),'Expected complete heading in OCR');
     yield tool('wait',{pid,text:'Test button',state:'enabled',seconds:3});
     yield tool('highlight',{pid,ref:button.ref});
     yield tool('tap',{pid,ref:button.ref,method:'invoke'});
@@ -89,10 +115,11 @@ function* steps(id) {
     const point={pid,x:field.x,y:field.y};
     yield tool('move',point);
     yield tool('click',point);
-    yield tool('type',{pid,text:'OpenCode'});
+    const typed='OpenCode проверка 472';
+    yield tool('type',{pid,text:typed});
     yield tool('press',{pid,keys:'left'});
     const details=yield tool('find',{pid,text:'TestField',details:true});
-    assert.equal(details.elements[0]?.value,'OpenCode');
+    assert.equal(details.elements[0]?.value,typed);
     const pad={pid,x:root.x-100,y:Math.round(root.y+root.height/2-48)};
     yield tool('drag',{...pad,to_x:pad.x+70,to_y:pad.y});
     assert((yield tool('ui_tree',{pid})).elements.some(e=>e.value==='Drag verified'));
@@ -114,8 +141,13 @@ function* steps(id) {
       const result=yield {tool,action:'status'};
       console.log(tool,result);
     }
-    const wait=yield {tool:'computer_wait',seconds:0.2};
-    assert.equal(wait.waited,0.2);
+    return;
+  }
+  if(id==='safety'){
+    const {session}=yield {tool:'computer_session',action:'open'};
+    assert(session);
+    assert((yield {action:'sessions',session}).current===false);
+    assert((yield {tool:'computer_session',action:'close',session}).closed);
     return;
   }
   if (id === 'preview') {
@@ -218,6 +250,12 @@ async function scenario(id) {
       for await (const chunk of request) chunks.push(chunk);
       const input = JSON.parse(Buffer.concat(chunks));
       if (!failure && !complete && input.tools?.some(t => t.function?.name === 'computer_browser')) {
+        if(id==='safety'){
+          const names=input.tools.map(t=>t.function?.name);
+          for(const key of ['browser','unity','background','vision','session'])assert(names.includes('computer_'+key));
+          for(const key of ['focus','click','type','move','scroll','press','tap','drag','screenshot','highlight'])
+            assert(!names.includes('computer_'+key),'Unexpected foreground tool '+key);
+        }
         let result;
         if (previous) {
           const msg = input.messages.findLast(m => m.role === 'tool');
@@ -297,7 +335,7 @@ async function scenario(id) {
         models:{local:{name:'Local fixture',tool_call:true,limit:{context:131072,output:2048}}}
       }}
     };
-    const child = spawn(resolve('mac-opencode'), ['run','--format','json','--model',config.model,
+    const child = spawn(resolve('mac-opencode'), [...(id==='foreground'&&interactive?['--foreground']:[]),'run','--format','json','--model',config.model,
       '--title','Browser fixture ' + id,'--dir',folder,'Run browser test ' + id], {
       stdio:['ignore','pipe','pipe'],
       env:{...process.env,XDG_CONFIG_HOME:join(folder,'config'),XDG_CACHE_HOME:join(folder,'cache'),
@@ -332,7 +370,7 @@ async function scenario(id) {
   }
 }
 
-for (const key of keys.length ? keys : Object.keys(sites).filter(k=>!['native','foreground'].includes(k))) {
+for (const key of keys.length ? keys : Object.keys(sites).filter(k=>!['native','foreground','unity'].includes(k))) {
   try { await scenario(key); }
   catch (error) {
     process.exitCode = 1;

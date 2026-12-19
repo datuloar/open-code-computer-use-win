@@ -37,11 +37,7 @@ class FixtureDelegate:NSObject, NSApplicationDelegate {
     fixtureWindow.setAccessibilityElement(true)
     fixtureWindow.setAccessibilityRole(.window)
     fixtureWindow.setAccessibilityTitle("OpenCode fixture")
-    fixtureWindow.makeKeyAndOrderFront(nil)
-    NSApp.activate()
-    DispatchQueue.main.asyncAfter(deadline:.now()+0.5) {
-        if NSApp.isActive { NSApp.hide(nil); NSApp.unhideWithoutActivation() }
-    }
+    fixtureWindow.orderFrontRegardless()
     if CommandLine.arguments.count == 2 {
         let path = CommandLine.arguments[1]
         try? String(getpid()).write(toFile:path,atomically:true,encoding:.utf8)

@@ -31,9 +31,15 @@ const tools = [
 
 
 for(const tool of tools)tool.inputSchema.properties.session=str;
-const foregroundEnabled=(process.env.OPENCODE_CU_BACKGROUND_ONLY??'0')==='0';
-if(foregroundEnabled)tools.push(...extraTools,...foregroundTools);
-else tools.find(t=>t.name==='indicator').inputSchema.properties.action.enum=['stop'];
+const restricted=(process.env.OPENCODE_CU_BACKGROUND_ONLY??'0')!=='0';
+const foregroundEnabled=!restricted && process.env.OPENCODE_CU_MAC_FOREGROUND==='1';
+if(!restricted)tools.push(...extraTools);
+if(foregroundEnabled)tools.push(...foregroundTools);
+else {
+  const control=tools.find(t=>t.name==='indicator');
+  control.inputSchema.properties.action.enum=['stop'];
+  control.description='Stop the current session and clear its binding.';
+}
 
 export function buttonLabel(e){
   if(!e.press || e.role!=='AXButton')return '';
@@ -43,8 +49,15 @@ export function buttonLabel(e){
 
 function session(lease){
   let child, lines, seq=0, binding, active, closed=false;
-  const gate=indicator(()=>stop().catch(()=>{}),()=>{
-    if(active && !active.waiting)active.controller.abort();
+  const gate=indicator(reason=>{
+    if(active)active.failure=reason;
+    stop().catch(()=>{});
+  },()=>{
+    if(active && !active.waiting){
+      active.failure='Paused by Esc. Wait for the user to choose Continue or Stop. Inspect partial effects before retrying.';
+      active.cancelled=true;
+      active.controller.abort();
+    }
   });
   const extra=features(announce,check,()=>gate.slot);
   async function stop(){
@@ -98,7 +111,7 @@ function session(lease){
     }finally{clearTimeout(timer)}
   }
   async function run(name,a,job){
-    if(foregroundTools.some(t=>t.name===name)){
+    if(foregroundEnabled && foregroundTools.some(t=>t.name===name)){
       validateForeground(name,a);
       const pin=['click','move','scroll','drag','press','type','tap','highlight'].includes(name);
       const before=pin?await activePID(job.controller.signal):undefined;
@@ -109,6 +122,7 @@ function session(lease){
       return foreground(name,a,job.controller.signal,before);
     }
     if(name==='browser' && !['close','capacity','sessions'].includes(a.action) && !gate.key)checkHumanStop();
+    if(name==='indicator' && !foregroundEnabled)throw Error('Foreground control is disabled');
     if(name==='indicator'&&a.action==='start' && foregroundEnabled){
       await announce('foreground',1,['Foreground','ready']);
       return {started:true};
@@ -189,6 +203,7 @@ function session(lease){
     }catch(error){
       const stale=name==='browser'&&['stale browser ref; read the tree again','stale browser frame; capture the page again'].includes(error.message);
       if(gate.key&&!stale)await stop();
+      if(active.failure)throw Error(active.failure);
       throw error;
     }finally{active=undefined}
   }};

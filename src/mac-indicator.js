@@ -36,7 +36,9 @@ export function indicator(onStop, onPause = () => {}) {
   }
   function start(key, pid) {
     const seconds = parseAnnounceSeconds(process.env.OPENCODE_CU_ANNOUNCE_SECONDS);
-    const child = spawn(helper, [String(seconds), String(pid)], { stdio: ['pipe','pipe','inherit'] });
+    // OpenCode may terminate the MCP process group when a request aborts.
+    // The indicator follows stdin EOF, except while a person is deciding.
+    const child = spawn(helper, [String(seconds), String(pid)], {detached:true, stdio:['pipe','pipe','inherit']});
     const state = current = {child,key};
     child.stdin.on('error', () => finish(state,'Indicator disconnected',true));
     child.on('error', err => finish(state,err.message,true));

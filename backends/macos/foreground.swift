@@ -120,15 +120,33 @@ func key(_ code:CGKeyCode,_ flags:CGEventFlags,_ pid:pid_t,_ string:String? = ni
     down.post(tap:.cghidEventTap)
     up.post(tap:.cghidEventTap)
 }
+// Preserve composed characters. Each nil represents one Return event.
+func typingChunks(_ text:String) throws -> [String?] {
+    var chunks:[String?] = []
+    var chunk = ""
+    for c in text {
+        guard c.utf16.count<=20 else {throw Failure("Character too long")}
+        if c.isNewline || chunk.utf16.count+c.utf16.count>16 {
+            if !chunk.isEmpty {chunks.append(chunk)}
+            chunk = ""
+        }
+        if c.isNewline {chunks.append(nil)}
+        else {chunk.append(c)}
+    }
+    if !chunk.isEmpty {chunks.append(chunk)}
+    return chunks
+}
+
 func input(_ name:String,_ args:JSON,_ pid:pid_t) throws -> JSON {
     guard CGPreflightPostEventAccess() else {throw Failure("Allow Accessibility for the launcher")}
     let p = CGPoint(x:args["x"] as? Int ?? 0,y:args["y"] as? Int ?? 0)
     switch name {
     case "type":
         guard let text = args["text"] as? String, text.utf16.count<=2000 else {throw Failure("Invalid text")}
-        for c in text {
-            if c.isNewline {try key(36,[],pid)}
-            else {try key(0,[],pid,String(c))}
+        for chunk in try typingChunks(text) {
+            if let chunk {try key(0,[],pid,chunk)}
+            else {try key(36,[],pid)}
+            usleep(18000)
         }
     case "press":
         let (code,flags) = try chord(args["keys"] as? String ?? "")
@@ -165,15 +183,21 @@ func input(_ name:String,_ args:JSON,_ pid:pid_t) throws -> JSON {
     return ["posted":true,"pid":pid]
 }
 
-@MainActor func highlight(_ rect:CGRect) throws -> JSON {
+private final class HighlightPanel:NSPanel {
+    override var canBecomeKey:Bool { false }
+    override var canBecomeMain:Bool { false }
+}
+
+@MainActor func highlight(_ rect:CGRect,_ pid:pid_t) throws -> JSON {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let box = CGRect(x:rect.minX,y:CGDisplayBounds(CGMainDisplayID()).height-rect.maxY,
                      width:rect.width,height:rect.height)
-    let panel = NSPanel(contentRect:box,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+    let panel = HighlightPanel(contentRect:box,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.ignoresMouseEvents = true
+    panel.hidesOnDeactivate = false
     panel.level = .floating
     panel.contentView?.wantsLayer = true
     panel.contentView?.layer?.borderWidth = 3
@@ -182,7 +206,7 @@ func input(_ name:String,_ args:JSON,_ pid:pid_t) throws -> JSON {
     defer {panel.orderOut(nil)}
     let end = Date().addingTimeInterval(2)
     while Date()<end {
-        try checkStop()
+        try guardPID(pid)
         RunLoop.current.run(until:Date().addingTimeInterval(0.05))
     }
     return ["highlighted":true]
@@ -260,7 +284,7 @@ func input(_ name:String,_ args:JSON,_ pid:pid_t) throws -> JSON {
     }
     let point = CGPoint(x:box.midX,y:box.midY)
     try hit(point,pid,match)
-    if name=="highlight" {return try highlight(box)}
+    if name=="highlight" {return try highlight(box,pid)}
     guard read(match,"AXEnabled") as? Bool == true else {throw Failure("Disabled control")}
     if args["method"] as? String == "invoke" {
         try guardPID(pid)
@@ -302,7 +326,12 @@ func input(_ name:String,_ args:JSON,_ pid:pid_t) throws -> JSON {
         try checkStop()
         guard AXUIElementPerformAction(target,"AXRaise" as CFString) == .success else {throw Failure("Cannot raise window")}
     }
-    try await Task.sleep(for:.milliseconds(300))
+    // Activation is asynchronous, particularly when moving between Spaces.
+    for _ in 0..<40 {
+        try checkStop()
+        if front() == pid {break}
+        try await Task.sleep(for:.milliseconds(50))
+    }
     try guardPID(pid)
     if let target {
         guard let current = read(AXUIElementCreateApplication(pid),"AXFocusedWindow"),
@@ -324,8 +353,10 @@ func capture(_ name:String,_ args:JSON) async throws -> JSON {
     config.height = Int(rect.height)
     config.showsCursor = false
     let filter = SCContentFilter(display:screen,excludingWindows:[])
+    if let pid=args["pid"] as? pid_t {try guardPID(pid)}
     try checkStop()
     let image = try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config)
+    if let pid=args["pid"] as? pid_t {try guardPID(pid)}
     var result:JSON = ["x":rect.minX,"y":rect.minY,"width":image.width,"height":image.height]
     if name=="read_text" {
         let request = VNRecognizeTextRequest()
@@ -362,6 +393,16 @@ func capture(_ name:String,_ args:JSON) async throws -> JSON {
     return try input(name,args,pid)
 }
 // Initialize the WindowServer connection before querying AX or capturing pixels.
+if CommandLine.arguments.dropFirst().elementsEqual(["--test-text"]) {
+    for sample in ["OpenCode проверка 472","123456789012345👩🏽‍💻x","a\r\nb\n","e\u{301}",String(repeating:"я",count:2000)] {
+        let parts = try typingChunks(sample)
+        precondition(parts.allSatisfy { ($0?.utf16.count ?? 0) <= 20 })
+        let joined = parts.map { $0 ?? "\n" }.joined()
+        precondition(joined == sample.replacingOccurrences(of:"\r\n",with:"\n"))
+    }
+    print("PASS Unicode text chunks without posting input")
+    exit(0)
+}
 NSApplication.shared.setActivationPolicy(.accessory)
 do {
     guard CommandLine.arguments.count==2,

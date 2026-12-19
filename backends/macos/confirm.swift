@@ -1,6 +1,8 @@
 import AppKit
 import Carbon.HIToolbox
 
+// A closed MCP pipe must not dismiss a pending Esc decision.
+signal(SIGPIPE, SIG_IGN)
 let fm = FileManager.default
 let directory = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/OpenCodeComputerUse")
 try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -110,11 +112,13 @@ let decision = Decision()
         return
     }
     close(fd)
-    let p = NSPanel(contentRect:NSRect(x:area.midX-193,y:area.midY-70,width:386,height:140),
+    let display = NSScreen.screens.first(where:{$0.frame.contains(NSEvent.mouseLocation)})?.visibleFrame ?? area
+    let p = NSPanel(contentRect:NSRect(x:display.midX-193,y:display.midY-70,width:386,height:140),
         styleMask:[.titled,.nonactivatingPanel],backing:.buffered,defer:false)
     p.title = NSLocalizedString("OpenCode · Esc",comment:"")
     p.level = .statusBar
     p.hidesOnDeactivate = false
+    p.isReleasedWhenClosed = false
     p.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
     let ru = Locale.preferredLanguages.first?.hasPrefix("ru") == true
     let text = NSTextField(wrappingLabelWithString:ru ? "Управление приостановлено. Остановить все сессии OpenCode?" : "Control paused. Stop all OpenCode sessions?")

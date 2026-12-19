@@ -14,7 +14,7 @@ test('macOS foreground tools reject ambiguous targets and incomplete arguments',
   validateForeground('tap',{ref:'control',method:'invoke',pid:50});
   validateForeground('ui_tree',{depth:10,numbered:true});
   validateForeground('scroll',{notches:-3,horizontal:true});
-  validateForeground('read_text',{x:20,y:40,width:300,height:200,lang:'ru'});
+  validateForeground('read_text',{pid:50,x:20,y:40,width:300,height:200,lang:'ru'});
 });
 test('macOS foreground rejected before dispatch on app switch and abort',async()=>{
   const controller = new AbortController();

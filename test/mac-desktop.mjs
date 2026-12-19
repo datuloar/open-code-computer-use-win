@@ -60,7 +60,8 @@ function* exercise(){
     const app=find(/^(Calculator|Калькулятор)$/,calcPid);
     let b=yield bg('bind',{pid:app.pid,window:app.name});
     const display=()=>b.elements.find(e=>e.role==='AXStaticText')?.value?.replace(/[^0-9]/g,'');
-    assert(['0','12',''].includes(display()),'Calculator has unexpected state');
+    const previous=b.elements.filter(e=>e.role==='AXStaticText').map(e=>e.value?.replace(/[^0-9]/g,''));
+    assert(['0',''].includes(display())||previous.includes('4318'),'Calculator has unexpected state');
     for(const label of [/^(AC|C|Clear( All)?|Очистить( все)?)$/i,/^1$/,/^2$/,/^7$/,/^(Multiply|Умножить)$/i,/^3$/,/^4$/,/^(Equals?|Равно)$/i]){
       const buttons=b.elements.filter(e=>e.role==='AXButton'&&e.press&&label.test(e.title||e.description));
       if(label.source.includes('AC')&&!buttons.length&&['0',''].includes(display()))continue;

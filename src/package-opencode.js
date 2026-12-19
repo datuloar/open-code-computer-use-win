@@ -7,7 +7,7 @@ import { COMMANDS } from './commands.js';
 const sourceRoot = fileURLToPath(new URL('..', import.meta.url));
 const directories = ['src', 'backends', 'bin', 'test'];
 const rootFiles = ['Resume Mac.command', 'Mac Permissions.command', 'backends/macos/input.swift','backends/macos/vision.swift','backends/macos/build-tools.sh',
-  'backends/unity/package.json','backends/unity/Editor.meta','backends/unity/Editor/Bridge.cs.meta',
+  'backends/unity/package.json','backends/unity/package.json.meta','backends/unity/Editor.meta','backends/unity/Editor/Bridge.cs.meta',
   'backends/unity/Editor/OpenCode.UnityBridge.Editor.asmdef','backends/unity/Editor/OpenCode.UnityBridge.Editor.asmdef.meta',
   'OpenCode Mac.command', 'mac-opencode', 'backends/macos/confirm.swift', 'backends/macos/main.swift', 'backends/macos/build.sh', 'backends/macos/launcher.sh', 'backends/macos/Info.plist', 'LICENSE', 'llms.txt', 'install-opencode.ps1', 'install-vision.ps1', 'package-opencode.ps1',
   'install-vision-mac.sh', 'test/mac-fixture.swift', 'install-tabs-mac.mjs', 'backends/macos/preview.swift', 'backends/macos/foreground.swift', 'install-tabs.ps1', 'src/extension/manifest.json', '.gitattributes', '.gitignore',

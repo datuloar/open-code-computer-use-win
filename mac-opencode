@@ -2,8 +2,17 @@
 set -eu
 root="$(cd "$(dirname "$0")" && pwd)"
 if [[ ${1:-} == resume ]]; then exec "$root/backends/macos/confirm" resume; fi
-bin="$root/../OpenCode/node_modules/opencode-darwin-arm64/bin/opencode"
-if [[ ! -x "$bin" ]]; then bin=$(command -v opencode); fi
+# Interactive desktop access must be requested at launch, never inherited.
+export OPENCODE_CU_MAC_FOREGROUND=0
+if [[ ${1:-} == --foreground ]]; then
+  export OPENCODE_CU_MAC_FOREGROUND=1
+  shift
+fi
+bin=$(command -v opencode || true)
+if [[ -z "$bin" ]]; then
+  bin="$root/../OpenCode/node_modules/opencode-darwin-$(node -p process.arch)/bin/opencode"
+fi
+if [[ ! -x "$bin" ]]; then echo "Install OpenCode and add it to PATH first." >&2; exit 1; fi
 export OPENCODE_CONFIG_CONTENT="$(node --input-type=module - "$root" <<'JS'
 import {pathToFileURL} from 'node:url';
 const config=JSON.parse(process.env.OPENCODE_CONFIG_CONTENT||'{}');

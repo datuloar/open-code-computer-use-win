@@ -21,7 +21,7 @@ See [browser controls](MAC_BROWSER.md) and [capture and OCR](MAC_VISION.md). Opt
 
 ## Foreground mode
 
-Only use foreground mode when the user requests it. Moving the real cursor, focusing windows and typing can interrupt their work. Keep the active PID pinned. A foreground session excludes background writes and browsers. Use `computer_indicator` with action `stop` before switching modes.
+The normal launcher leaves global mouse, keyboard, focus and screen tools out of the MCP tool list. To opt in for a dedicated interactive session, launch `./mac-opencode --foreground`. Close that process and use the normal launcher to return to background mode. This switch controls this MCP adapter only. OpenCode can have other tools. Only use foreground mode when the user requests it. Moving the real cursor, focusing windows and typing can interrupt their work. Keep the active PID pinned. A foreground session excludes background writes and browsers. Use `computer_indicator` with action `stop` before switching modes.
 
 - Inspect the active window with `computer_ui_tree`, `computer_find`, `computer_highlight` and `computer_wait`. Use AX role names. Set details on find for a single value. Check truncation.
 - Use `computer_focus` with a PID or unique title. Use `computer_tap` with a fresh ref or a unique name. `computer_click`, `computer_move`, `computer_drag` and `computer_scroll` use main-display points measured from the top left. Drag uses to_x and to_y. Prefer a small region and recheck after changes.
@@ -43,6 +43,6 @@ For a desktop test, prepare a disposable Finder folder named MacTest-123 contain
 node test/mac-desktop.mjs 14239 TEXTEDIT_PID CALCULATOR_PID MacTest-123 OpenCode-first.txt OpenCode-summary.txt
 ```
 
-Use `node test/mac-sites.mjs --live preview permissions tab` for a loopback Canvas preview test, a permission check and a real native messaging host with a simulated extension. Test the unpacked extension separately in an explicitly shared tab. Use `node test/mac-sites.mjs --live native foreground` only on a dedicated test desktop. This opens temporary AppKit windows and exercises real mouse and keyboard input. Run `node test/mac-pause.mjs --gui` for the isolated dialog test.
+Use `node test/mac-sites.mjs --live preview permissions tab` for a loopback Canvas preview test, a permission check and a real native messaging host with a simulated extension. Test the unpacked extension separately in an explicitly shared tab. Run `node test/mac-sites.mjs --live safety` for a headless tool-list check. Use `node test/mac-sites.mjs --live --allow-foreground native foreground` only on a dedicated test desktop. This opens temporary AppKit windows and exercises real mouse and keyboard input. Run `node test/mac-pause.mjs --gui` for the isolated dialog test.
 
 Manually test physical Esc during countdown and active control. Check Continue and then repeat with Stop. Check that the next write is refused until an interactive resume and that a new session counts down again.

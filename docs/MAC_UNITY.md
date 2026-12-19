@@ -23,3 +23,5 @@ Writes require a fresh status check before reporting success. If an editor reloa
 ## Tests
 
 Run `node test/mac-unity.mjs` for validation tests. Append an absolute project directory for read-only integration checks. Only for a disposable empty batch Editor, append `--disposable-batch` after the path to exercise all transitions. Never use that mode on a working project.
+
+For an OpenCode integration test, launch an empty Unity 6 project named `unity-test` with `-batchmode -nographics -projectPath ABSOLUTE_PATH -logFile LOG_PATH` and the package installed. Set `UNITY_DISPOSABLE_PROJECT` to that absolute path. Run `node test/mac-sites.mjs --live unity` on a logged-in Mac. This verifies the process, status and hierarchy, then exercises play, pause, single-frame step, resume and stop with an OpenCode loopback provider. The fixture refuses nonempty Assets folders and interactive Editors.

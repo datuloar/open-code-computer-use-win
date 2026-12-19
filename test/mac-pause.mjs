@@ -17,6 +17,7 @@ try {
 DispatchQueue.main.async {pauseForEscape()}
 DispatchQueue.main.asyncAfter(deadline:.now()+0.55) {
     guard prompt?.isVisible == true, paused, !announced else {exit(8)}
+    if args[4]=="disconnect" && !disconnected {exit(10)}
     if args[4]=="stop" {actions.stop()}
     decision.resumeControl()
 }
@@ -26,13 +27,13 @@ DispatchQueue.main.asyncAfter(deadline:.now()+1.0) {
 }
 app.run()`)
     .replace('    while let line = readLine() {','    for line in ["test"] {')
-    .replace('    DispatchQueue.main.async {\n        if prompt == nil {exit(0)}','    sleep(5)\n    DispatchQueue.main.async {\n        if prompt == nil {exit(0)}');
+    .replace('    DispatchQueue.main.async {\n        if prompt == nil {exit(0)}','    if args[4]=="disconnect" {usleep(250000)} else {sleep(5)}\n    DispatchQueue.main.async {\n        if prompt == nil {exit(0)}');
   assert(!source.includes('fm.homeDirectoryForCurrentUser'));
   const swift=join(dir,'test.swift'),binary=join(dir,'test');
   writeFileSync(swift,source);
   const build=spawnSync('swiftc',[swift,'-o',binary],{encoding:'utf8'});
   assert.equal(build.status,0,build.stderr);
-  for(const mode of ['continue','stop']){
+  for(const mode of ['continue','disconnect','stop']){
     const run=spawnSync(binary,['0','0',dir,mode],{encoding:'utf8',timeout:6000});
     assert.equal(run.status,mode==='stop'?42:0,run.stdout+run.stderr);
     assert.equal(existsSync(join(dir,'human-stop')),mode==='stop');

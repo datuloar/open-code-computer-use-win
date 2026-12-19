@@ -19,7 +19,7 @@ export const foregroundTools = TOOLS.filter(t => !['indicator','background','win
     name, description: descriptions[name] ?? description,
     inputSchema: {...inputSchema, properties: {
       ...inputSchema.properties,
-      ...(['move','drag','scroll'].includes(name) ? {pid:{type:'integer',minimum:2}} : {}),
+      ...(['move','drag','scroll','screenshot','read_text','see'].includes(name) ? {pid:{type:'integer',minimum:2}} : {}),
       ...('role' in inputSchema.properties ? {role:{type:'string',description:'AX role, e.g. AXButton'}} : {}),
       session:{type:'string'}
     }}
