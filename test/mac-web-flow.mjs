@@ -7,6 +7,12 @@ import {existsSync} from 'node:fs';
 process.env.OPENCODE_CU_PREVIEW='off';
 const server=createServer((req,res)=>{
   res.setHeader('Content-Type','text/html; charset=utf-8');
+  if(req.url==='/stories')return res.end(`<title>Stories</title>
+    <a href="/menu">Navigation</a><p>Introduction <b>with details</b><span hidden>Private</span></p>
+    <p aria-hidden="true">Hidden</p><p><input type="password" value="private"></p>
+    <span class="titleline"><a hidden href="/bad">Hidden</a><a href="javascript:void(0)">Invalid</a>
+    <a href="https://user:secret@example.invalid/">Credentials</a></span>
+    ${Array.from({length:10},(_,i)=>`<span class="titleline"><a href="/item/${i}">News ${i}</a></span>`).join('')}`);
   if(req.url==='/item')return res.end('<title>Описание</title><button onclick="localStorage.setItem(\'saved\',\'yes\');document.title=\'Сохранено\'">Сохранить</button>');
   res.end(`<title>Каталог</title>
     <input aria-label="Поиск" id="term">
@@ -41,12 +47,17 @@ try{
   await tree(/TREE Сохранено/);
   await run('navigate',{url});
   await tree(/TREE Избранное/);
+  await run('navigate',{url:url+'/stories'});
+  const read=await first.run({action:'read'});
+  assert.equal(read.title,'Stories');
+  assert.deepEqual(read.paragraphs,['Introduction with details']);
+  assert.deepEqual(read.links,Array.from({length:10},(_,i)=>({title:'News '+i,url:url+'/item/'+i})));
   const profile=first.session.pipe.profile;
   await first.close();
   assert(!existsSync(profile));
   const fresh=await second.run({action:'open',url});
   assert.match(fresh.text,/TREE Каталог/);
-  console.log('PASS Cyrillic search, dynamic link, saved state, new profile isolation');
+  console.log('PASS article text and links, Cyrillic search, dynamic link, saved state, new profile isolation');
 }finally{
   await Promise.allSettled([first.close(),second.close()]);
   server.closeAllConnections();

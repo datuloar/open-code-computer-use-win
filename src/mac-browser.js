@@ -63,7 +63,66 @@ class MacPipe extends ChromiumPipe {
   }
 }
 
+function readDocument() {
+  const visible = el => !el.closest('[hidden],[aria-hidden=true],[inert],[contenteditable],textarea,select,script,style,noscript,template') &&
+    el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && getComputedStyle(el).webkitTextSecurity === 'none';
+  const clean = (text,n) => text.replace(/\s+/g,' ').trim().slice(0,n);
+  function label(el,n) {
+    const nodes = document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    let text = '';
+    for (let i=0; i<400 && text.length<n && nodes.nextNode(); i++) {
+      const node = nodes.currentNode;
+      if (visible(node.parentElement)) text += node.data.slice(0,n);
+    }
+    return clean(text,n);
+  }
+  const main = document.querySelector('main,article,[role=main]') || document.body;
+  const paragraphs = [], links = [];
+  let remaining = 4000;
+  const prose = main.querySelectorAll('p');
+  for (let i=0; i<Math.min(prose.length,150) && remaining>0 && paragraphs.length<12; i++) {
+    const el=prose[i];
+    if (!visible(el) || el.closest('nav,aside,header,footer,table,form')) continue;
+    const text = label(el,Math.min(remaining,1000));
+    if (text) { paragraphs.push(text); remaining-=text.length; }
+  }
+  const headlines = main.querySelectorAll('.titleline > a[href],h2 a[href],h3 a[href]');
+  const candidates = headlines.length ? headlines : main.querySelectorAll('a[href]');
+  for (let i=0; i<Math.min(candidates.length,500) && links.length<30; i++) {
+    const anchor = candidates[i];
+    if (!visible(anchor) || anchor.hasAttribute('download')) continue;
+    let dest;
+    try { dest=new URL(anchor.getAttribute('href'),document.baseURI); } catch { continue; }
+    if (!/^https?:$/.test(dest.protocol) || dest.username || dest.password || dest.href.length>1024) continue;
+    const title=label(anchor,250);
+    if (title) links.push({title,url:dest.href});
+  }
+  return {title:clean(document.title,300),url:location.origin+location.pathname,paragraphs,links,text:paragraphs.join('\n')};
+}
+
+async function readPage(session,signal) {
+  await session.ready(signal);
+  const frame = await session.frame();
+  browserUrl(frame.url);
+  const {executionContextId}=await session.page('Page.createIsolatedWorld',{frameId:frame.id,worldName:session.target});
+  session.check(signal);
+  const {result,exceptionDetails}=await session.page('Runtime.callFunctionOn',{
+    executionContextId,functionDeclaration:readDocument.toString(),userGesture:false,returnByValue:true
+  });
+  const active=await session.frame();
+  session.check(signal);
+  if (exceptionDetails || !result?.value || active.loaderId!==frame.loaderId || active.url!==frame.url)
+    throw Error('Document unavailable or changed during read');
+  return result.value;
+}
+
 export class MacBrowser {
+  labels = new Map();
+
+  label(ref) {
+    return this.labels.get(ref) || 'Control';
+  }
+
   async start(signal) {
     if (this.session) throw Error('Browser already open');
     const capacity = new BrowserCapacity();
@@ -96,6 +155,10 @@ export class MacBrowser {
     signal?.addEventListener('abort', abort, {once:true});
     try {
       this.check();
+      if (action === 'read') {
+        if (!this.started) throw Error('Open a browser first');
+        return await readPage(this.session,signal);
+      }
       const task = {action};
       if (action === 'open' || action === 'navigate') {
         task.url = browserUrl(url);
@@ -116,7 +179,14 @@ export class MacBrowser {
       if (!this.started) throw Error('Open a browser first');
       const result = await this.session.run(task,signal);
       this.check();
-      return {text:result.content[0].text.replace(/^TARGET [^\n]+\n/,'')};
+      const output=result.content[0].text;
+      if(['tree','open','navigate'].includes(action)){
+        this.labels.clear();
+        for(const [,id,role,title] of output.matchAll(/^\[([^\]]+)\] (\w+) "([^"]*)"/gm)){
+          this.labels.set(id,title||role);
+        }
+      }
+      return {text:output.replace(/^TARGET [^\n]+\n/,'')};
     } catch (err) {
       if (action === 'open' || signal?.aborted || this.session?.pipe.ended) await this.close();
       throw err;

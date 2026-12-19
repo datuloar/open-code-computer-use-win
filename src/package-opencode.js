@@ -6,7 +6,7 @@ import { COMMANDS } from './commands.js';
 
 const sourceRoot = fileURLToPath(new URL('..', import.meta.url));
 const directories = ['src', 'backends', 'bin', 'test'];
-const rootFiles = ['Mac Permissions.command', 'backends/macos/input.swift','backends/macos/vision.swift','backends/macos/build-tools.sh',
+const rootFiles = ['Resume Mac.command', 'Mac Permissions.command', 'backends/macos/input.swift','backends/macos/vision.swift','backends/macos/build-tools.sh',
   'backends/unity/package.json','backends/unity/Editor.meta','backends/unity/Editor/Bridge.cs.meta',
   'backends/unity/Editor/OpenCode.UnityBridge.Editor.asmdef','backends/unity/Editor/OpenCode.UnityBridge.Editor.asmdef.meta',
   'OpenCode Mac.command', 'mac-opencode', 'backends/macos/confirm.swift', 'backends/macos/main.swift', 'backends/macos/build.sh', 'backends/macos/launcher.sh', 'backends/macos/Info.plist', 'LICENSE', 'llms.txt', 'install-opencode.ps1', 'install-vision.ps1', 'package-opencode.ps1',
@@ -14,7 +14,7 @@ const rootFiles = ['Mac Permissions.command', 'backends/macos/input.swift','back
   '.github/workflows/ci.yml', '.github/workflows/release.yml'];
 const adapterFiles = ['MAC.md', 'plugin.js', 'mcp.js', 'SKILL.md', 'INSTRUCTIONS.md', 'BACKGROUND.md', 'DESIGN.md',
   'skills/opencode-computer-use-setup/SKILL.md'];
-const documents = ['docs/MAC_BROWSER.md','docs/MAC_UNITY.md','docs/MAC_VISION.md','README.md', 'AGENTS.md', 'opencode/README.md', 'docs/INSTALL.md', 'docs/AGENT_SETUP.md',
+const documents = ['docs/MAC.md','docs/MAC_BROWSER.md','docs/MAC_UNITY.md','docs/MAC_VISION.md','README.md', 'AGENTS.md', 'opencode/README.md', 'docs/INSTALL.md', 'docs/AGENT_SETUP.md',
   'docs/BACKGROUND.md', 'docs/SAFETY.md', 'docs/PUBLISHING.md', 'docs/VALIDATION.md'];
 const manifestName = 'PACKAGE-MANIFEST.json';
 const checksum = (data) => createHash('sha256').update(data).digest('hex');

@@ -1,22 +1,6 @@
-# OpenCode Computer Use for macOS
-
-Local macOS fork of [OpenCode Computer Use for Windows](https://github.com/datuloar/open-code-computer-use-win). The Windows instructions below apply only to Windows.
-
-## Mac quick start
-
-On the configured Mac, open **OpenCode Mac.command** or run `./mac-opencode` in your working directory using the absolute path to the launcher. It uses the adjacent OpenCode installation or an existing opencode on PATH and adds the computer MCP server for that invocation. It does not edit global settings. A model provider is needed for real prompts. Tool results including window contents can be sent to that provider.
-
-For a fresh Git checkout on another Mac, install Node 18+, OpenCode and Swift. On macOS 14.2 or newer build the three helpers with `bash backends/macos/build-tools.sh`. If Mac Window Control is missing, run `bash backends/macos/build.sh`, copy the resulting app into /Applications and enable it in Accessibility. Replacing a signed build can invalidate existing approvals. Do not rebuild the app on a configured machine unless necessary.
-
-Use `./mac-opencode mcp list` to check the connection. For native plugin loading, use opencode/plugin.js with Node on PATH instead of the wrapper. See [Mac tools](opencode/MAC.md). A separate panel requires approval after a five-second countdown for every write. Cancel with the button or Esc. Timeout is 45 seconds. Check the outcome after every action. Buttons without titles are intentionally unavailable. Use [window capture and Apple Vision](docs/MAC_VISION.md), [disposable browser sessions](docs/MAC_BROWSER.md) and [Unity Bridge](docs/MAC_UNITY.md) through the same MCP server. Open **Mac Permissions.command** in the same launching context to request optional screen recording and event posting rights. Granting these to a terminal also grants access to other processes it launches. Neither is needed for the browser or Unity Bridge. Verify permissions with the vision and input status actions.
-
-Experimental input supports click, drag and selected keys on a single visible inactive window. AppKit or the target can ignore an event, activate the application or direct a key to its focused control. Verify after each attempt. The helper never switches to global mouse or keyboard injection. Do not use it on sensitive windows. Desktop writes and active browser steps require a local approval. Use session open to create up to six additional logical sessions per server, and session close when finished. Sessions isolate references, browser profiles and cancellation, but share the local user account and one approval panel. Locks apply within one server process.
-
-Run `node test/mac-smoke.mjs` with a local model fixture and `node test/mac-web-flow.mjs` for a local search and navigation scenario. For native applications, open a disposable document in a separate inactive test process. Run `node test/mac-check.mjs PID` and `node test/mac-parallel.mjs PID` with its numeric PID. The Accessibility backend reads every exposed window of that process. A verified edit checks the field value only. Check disk persistence separately. On macOS run the upstream suite with a canonical temporary path using `TMPDIR="$(cd "$TMPDIR" && pwd -P)" node test/run.mjs`.
-
----
-
 # OpenCode Computer Use for Windows
+
+**macOS:** [Setup, permissions and session controls](docs/MAC.md) · [Optional local Unity integration](docs/MAC_UNITY.md)
 
 [![Windows checks](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/datuloar/open-code-computer-use-win?label=release)](https://github.com/datuloar/open-code-computer-use-win/releases/latest)

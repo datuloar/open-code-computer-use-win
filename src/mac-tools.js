@@ -13,7 +13,7 @@ export const extraTools=[
   tool('session','Open an isolated session. Pass returned session to subsequent calls. Close to release resources.',['open','close']),
   tool('vision','Use bound inactive target. list returns window IDs. capture returns PNG and one-use frame. ocr reads one window.',['status','list','capture','ocr'],{target:str,window:num}),
   tool('input','Experimental. Use target + fresh capture frame, PNG pixel x,y and toX,toY for drag. Only one visible app window. Verify effect separately.',['status','click','drag','key'],{target:str,frame:str,x:num,y:num,toX:num,toY:num,key:{enum:['Up','Down','Left','Right','Space','Tab','Enter','Escape'],type:'string'}}),
-  tool('browser','One disposable Chromium per session. open or navigate with url. Use tree for fresh refs. Close when done.',['open','navigate','tree','inspect','click','set','close'],{url:str,ref:str,value:str,query:str,offset:num}),
+  tool('browser','One disposable Chromium per session. open or navigate with url. Use tree for fresh refs and read for visible article text and links. Close when done.',['open','navigate','tree','read','inspect','click','set','close'],{url:str,ref:str,value:str,query:str,offset:num}),
   tool('unity','Local Unity bridge. Supply absolute project path. Confirm writes, verify status.',['status','hierarchy','play','pause','resume','step','stop'],{project:str})
 ];
 const browsers=new Set();
@@ -40,7 +40,7 @@ export function validate(name,a){
   if(!schema||!Object.hasOwn(a,'action'))throw Error('Expected action');
   const fields={
     input:{status:[],key:['target','frame','key'],click:['target','frame','x','y'],drag:['target','frame','x','y','toX','toY']},
-    browser:{open:['url'],navigate:['url'],tree:['query','offset'],inspect:['ref'],click:['ref'],set:['ref','value'],close:[]},
+    browser:{open:['url'],navigate:['url'],tree:['query','offset'],read:[],inspect:['ref'],click:['ref'],set:['ref','value'],close:[]},
     vision:{status:[],list:['target'],capture:['target','window'],ocr:['target','window']},
     unity:Object.fromEntries(schema.properties.action.enum.map(action=>[action,['project']])),
     session:{open:[],close:[]}
@@ -74,7 +74,7 @@ export function features(approve,check){
           const state=await unity({project,action:'status',signal});
           if(state.busy||state.active)throw Error('Unity is active or busy');
           return exclusive('pid:'+state.pid,async()=>{
-            await approve(['Unity',action,state.pid,project]);
+            await approve('unity',state.pid,['Unity',action,project]);
             signal.throwIfAborted();
             const current=await unity({project,action:'status',signal});
             if(current.pid!==state.pid||current.scene!==state.scene||current.playing!==state.playing||current.paused!==state.paused)throw Error('Unity state changed');
@@ -96,10 +96,10 @@ export function features(approve,check){
       }
       if(!browser)throw Error('Open browser first');
       try{
-        if(!['tree','inspect'].includes(action)){
+        if(!['tree','read','inspect'].includes(action)){
           const url=a.url?new URL(a.url):null;
           if(url&&(!['https:','http:'].includes(url.protocol)||url.username||url.password))throw Error('Invalid URL');
-          await approve(['Isolated browser',action,url?.origin||a.ref]);
+          await approve('browser',0,['Browser',action,url?.origin||browser.label(a.ref)]);
         }
         signal.throwIfAborted();
         return await browser.run({action,...args,signal});
@@ -141,7 +141,7 @@ export function features(approve,check){
         [body.px,body.py]=point(a.x,a.y);
         if(action==='drag')[body.toX,body.toY]=point(a.toX,a.toY);
       }
-      await approve([b.name,b.pid,action,a.key||[a.x,a.y,a.toX,a.toY],w.title]);
+      await approve('desktop',b.pid,[b.name,action,a.key||[a.x,a.y,a.toX,a.toY],w.title]);
       await check(a.target,true);
       if(Date.now()-f.time>75000)throw Error('Expired frame');
       return native('input',[],signal,body);

@@ -6,7 +6,7 @@ The package runs only in Unity Editor 6. It uses a per-project mailbox under Tem
 
 Open the intended project and use Window → Package Manager → + → Install package from disk. Select `backends/unity/package.json` in this checkout. Unity records a local package dependency in the project's package files. Keep this checkout at a stable path. To undo, remove OpenCode Unity Bridge via Package Manager. No installation is needed in an exported player. Standalone players are unsupported.
 
-Wait for compilation to finish. Pass the absolute project directory as `project` and a single `action` value. Use `status` first to check the Editor PID and scene. Native Accessibility is not required for this bridge. MCP handles consent for mutations. An active graphical Editor or busy Editor refuses mutations. Opening a scene or entering Play Mode may execute project code and Unity can change window focus.
+Wait for compilation to finish. Pass the absolute project directory as `project` and a single `action` value. Use `status` first to check the Editor PID and scene. Native Accessibility is not required for this bridge. The first mutation starts the visible countdown. An active graphical Editor or busy Editor refuses mutations. Opening a scene or entering Play Mode may execute project code and Unity can change window focus.
 
 | Action | Result |
 | --- | --- |
