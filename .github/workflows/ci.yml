@@ -49,5 +49,4 @@ jobs:
           node test/mac-setup.mjs
           node test/mac-labels.mjs
           node test/mac-hooks.mjs
-          node test/mac-unity.mjs
           backends/macos/foreground --test-text

@@ -15,7 +15,7 @@ const data=r=>{assert(!r.isError,r.content[0].text);return JSON.parse(r.content[
 try{
   await rpc('initialize');
   const names=(await rpc('tools/list')).tools.map(t=>t.name);
-  for(const name of ['background','browser','indicator','input','session','vision','windows','unity'])assert(names.includes(name));
+  for(const name of ['background','browser','indicator','input','session','vision','windows'])assert(names.includes(name));
   const a=data(await tool('windows'));
   console.log('apps',a.apps.length,'trusted',a.trusted);
   assert(a.trusted);

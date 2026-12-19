@@ -1,5 +1,0 @@
-{
-  "name": "OpenCode.UnityBridge.Editor",
-  "includePlatforms": ["Editor"],
-  "autoReferenced": false
-}

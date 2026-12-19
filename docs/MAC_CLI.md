@@ -31,7 +31,7 @@ Replace 123 with an inactive PID. For `batch`, enter one JSON object per line. T
 {"name":"indicator","arguments":{"action":"stop"}}
 ```
 
-Actual browsing displays the countdown and indicator. Use `mcp` to serve JSON-RPC on stdin/stdout. The CLI also accepts `browser`, `input`, `vision`, `session`, `indicator` and `unity` followed by an action and pairs of flags and values. `call` takes any enabled tool and its JSON argument object. `doctor`, `self-test` and interactive `resume` call the macOS helpers.
+Actual browsing displays the countdown and indicator. Use `mcp` to serve JSON-RPC on stdin/stdout. The CLI also accepts `browser`, `input`, `vision`, `session` and `indicator` followed by an action and pairs of flags and values. `call` takes any enabled tool and its JSON argument object. `doctor`, `self-test` and interactive `resume` call the macOS helpers.
 
 ## Windows request formats
 

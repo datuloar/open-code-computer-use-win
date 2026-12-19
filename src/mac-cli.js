@@ -9,7 +9,7 @@ const path = relative => fileURLToPath(new URL(relative,import.meta.url));
 const help = `opencode-cu [--windowless | --foreground] COMMAND
   doctor | self-test | mcp | resume | tools
   windows [--json] | background ACTION [--field VALUE ...]
-  browser ACTION [--field VALUE ...] | vision ACTION | unity ACTION --project PATH
+  browser ACTION [--field VALUE ...] | vision ACTION
   call TOOL '{"action":"..."}' | batch (one {name,arguments} JSON object per line)
   Foreground only: display, wait-window TITLE [seconds], tree, find, inspect, tap, invoke, highlight, focus, wait-control,
   move, click, drag, wheel, type, key, keys, shot, read, see.
@@ -43,7 +43,7 @@ export function parseMacCommand([command,...args]){
     expect(args.length===2);
     return req(args[0],JSON.parse(args[1]));
   }
-  if(['background','browser','vision','input','unity','indicator','session'].includes(command))
+  if(['background','browser','vision','input','indicator','session'].includes(command))
     return req(command,options(args,command));
   if(command==='display'){
     expect(!args.length);

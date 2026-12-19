@@ -37,7 +37,7 @@ test('GitHub export contains a complete portable English repository and passes t
   const inventory = JSON.parse(readFileSync(result.manifest, 'utf8')).files;
   assert.ok(inventory.some((file) => file.path === '.github/workflows/release.yml'));
   assert.ok(inventory.some((file) => file.path === 'test/opencode-fixture-guard.js'));
-  const guides = ['AGENT_SETUP', 'BACKGROUND', 'INSTALL', 'MAC', 'MAC_BROWSER', 'MAC_CLI', 'MAC_INSTALL', 'MAC_TEAM', 'MAC_UNITY', 'MAC_VISION', 'PUBLISHING', 'SAFETY', 'VALIDATION'];
+  const guides = ['AGENT_SETUP', 'BACKGROUND', 'INSTALL', 'MAC', 'MAC_BROWSER', 'MAC_CLI', 'MAC_INSTALL', 'MAC_TEAM', 'MAC_VISION', 'PUBLISHING', 'SAFETY', 'VALIDATION'];
   assert.deepEqual(inventory.map(file => file.path).filter(path => path.startsWith('docs/')),
     guides.map(name => `docs/${name}.md`));
   assert.ok(!inventory.some(file => file.path.startsWith('packaging/') || /\.(gif|png|zip)$/i.test(file.path)));

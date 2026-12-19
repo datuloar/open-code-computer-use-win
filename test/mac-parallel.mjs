@@ -37,6 +37,5 @@ try{
   console.log('PASS concurrent bindings, isolation, stale frame, individual shutdown');
   await call('session',{session:b,action:'close'});
   console.log(await call('vision',{action:'status'}),await call('input',{action:'status'}));
-  await assert.rejects(call('unity',{action:'status',project:process.cwd()}));
   await assert.rejects(call('browser',{action:'open',url:'file:///tmp'}));
 }finally{clearTimeout(timer);s.stdin.end()}

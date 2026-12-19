@@ -3,7 +3,6 @@ import { describeLocal } from './mac-vision.js';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { realpath } from 'node:fs/promises';
 import { MacTab } from './mac-tabs.js';
 import { isTabStart } from './background.js';
 import { browserLimit } from './browser-capacity.js';
@@ -27,7 +26,6 @@ export const extraTools=[
   tool('vision','model_test checks local vision using synthetic digits only. Other window operations require a bound inactive target. list returns window IDs. capture returns PNG and one-use frame. ocr reads one window. see asks a local model about a bound inactive window using question.',['status','model_test','list','capture','ocr','see'],{target:str,window:num,question:{...str,maxLength:2000}}),
   tool('input','Experimental. Use target + fresh capture frame, PNG pixel x,y and toX,toY for drag. Only one visible app window. Verify effect separately.',['status','click','drag','key'],{target:str,frame:str,x:num,y:num,toX:num,toY:num,key:{enum:['Up','Down','Left','Right','Space','Tab','Enter','Escape','PageUp','PageDown','Home','End'],type:'string'}}),
   tool('browser','Open disposable Chromium with url, optional engine and resource. chrome_tab/edge_tab require an explicitly shared origin. tree for refs, read for article, capture for PNG, see with question for local vision on a disposable page only. click with ref or frame+x+y. drag adds toX,toY. Close when done.',Object.keys(browserFields),{url:str,ref:str,value:str,query:str,question:{...str,maxLength:2000},offset:num,frame:str,x:num,y:num,toX:num,toY:num,engine:{type:'string',enum:['auto','chrome','edge','chromium']},resource:str,jobs:num}),
-  tool('unity','Local Unity bridge. Supply absolute project path. Confirm writes, verify status.',['status','hierarchy','play','pause','resume','step','stop'],{project:str})
 ];
 const browsers=new Set();
 const busy=new Set();
@@ -55,7 +53,6 @@ export function validate(name,a){
     input:{status:[],key:['target','frame','key'],click:['target','frame','x','y'],drag:['target','frame','x','y','toX','toY']},
     browser:browserFields,
     vision:{status:[],model_test:[],see:['target','window','question'],list:['target'],capture:['target','window'],ocr:['target','window']},
-    unity:Object.fromEntries(schema.properties.action.enum.map(action=>[action,['project']])),
     session:{open:[],close:[]}
   }[name];
   if(!schema.properties.action.enum.includes(a.action))throw Error('Invalid action');
@@ -88,26 +85,6 @@ export function features(approve,check,slot=()=>undefined){
   async function run(name,a,signal){
     validate(name,a);
     const {action,session,...args}=a;
-    if(name==='unity'){
-      if(!a.project?.startsWith('/'))throw Error('Absolute Unity project path required');
-      const project=await realpath(a.project);
-      const {unity}=await import('./mac-unity.js');
-      return exclusive('project:'+project,async()=>{
-        if(!['status','hierarchy'].includes(action)){
-          const state=await unity({project,action:'status',signal});
-          if(state.busy||state.active)throw Error('Unity is active or busy');
-          return exclusive('pid:'+state.pid,async()=>{
-            await approve('unity',state.pid,['Unity',action,project]);
-            signal.throwIfAborted();
-            const current=await unity({project,action:'status',signal});
-            if(current.pid!==state.pid||current.scene!==state.scene||current.playing!==state.playing||current.paused!==state.paused)throw Error('Unity state changed');
-            return unity({project,action,signal});
-          });
-        }
-        signal.throwIfAborted();
-        return unity({project,action,signal});
-      });
-    }
     if(name==='browser'){
       if(action==='close'){await close();return {closed:true}}
       if(action==='capacity'){

@@ -16,7 +16,7 @@ test('macOS defaults to background tools and rejects direct foreground calls',()
   const {tools}=rpc({},'tools/list');
   const names=tools.map(t=>t.name);
   for(const {name} of foregroundTools)assert(!names.includes(name),name);
-  for(const name of ['browser','unity','vision','input','background','session'])assert(names.includes(name),name);
+  for(const name of ['browser','vision','input','background','session'])assert(names.includes(name),name);
   assert.deepEqual(tools.find(t=>t.name==='indicator').inputSchema.properties.action.enum,['stop']);
   const refusal=rpc({},'tools/call',{name:'focus',arguments:{}});
   assert(refusal.isError);

@@ -1,17 +1,17 @@
 import { tabFixture } from './tab-fixture.mjs';
 import { frameMessage, decoder, extensionId } from '../src/tab-protocol.js';
 import assert from 'node:assert/strict';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readdirSync, mkdirSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const sites = {
-  safety: null, preview: null, permissions: null, tab: null, extension: null, model: null, qwen: null, six: null, edgeTab: null, native: null, foreground: null, unity: null,
+  safety: null, preview: null, permissions: null, tab: null, extension: null, model: null, qwen: null, six: null, edgeTab: null, native: null, foreground: null,
   5: 'https://www.wikipedia.org/',
   6: 'https://www.selenium.dev/selenium/web/web-form.html',
   7: 'https://news.ycombinator.com/',
@@ -22,7 +22,7 @@ const keys = process.argv.slice(interactive?4:3);
 if(keys.includes('foreground') && !interactive)
   throw Error('The foreground fixture uses the real mouse and keyboard. Use --allow-foreground on a dedicated desktop only.');
 if (process.platform !== 'darwin' || process.argv[2] !== '--live' || !keys.every(k => Object.hasOwn(sites, k)))
-  throw Error('Use node test/mac-sites.mjs --live [--allow-foreground] [5 6 7 8 safety preview permissions tab extension edgeTab model qwen six native foreground unity] for live web tests on macOS');
+  throw Error('Use node test/mac-sites.mjs --live [--allow-foreground] [5 6 7 8 safety preview permissions tab extension edgeTab model qwen six native foreground] for live web tests on macOS');
 
 function controls(tree, role, label) {
   return Array.from(tree.text.matchAll(/^\[([^\]]+)\] (\w+) "([^"]*)"/gm))
@@ -79,26 +79,6 @@ function* steps(id,digits) {
     assert(result.answer.includes(digits),JSON.stringify(result));
     console.log('Matched random digits',digits);
     assert((yield {action:'close'}).closed);
-    return;
-  }
-  if(id==='unity'){
-    const project=process.env.UNITY_DISPOSABLE_PROJECT;
-    assert(project?.startsWith('/') && project.endsWith('/unity-test'),'Set UNITY_DISPOSABLE_PROJECT to an empty batch project ending in /unity-test');
-    assert(!readdirSync(join(project,'Assets')).length,'Expected empty Assets');
-    const call=action=>({tool:'computer_unity',project,action});
-    const state=yield call('status');
-    assert(state.pid>1 && !state.active && !state.busy && !state.playing);
-    const command=execFileSync('/bin/ps',['-p',String(state.pid),'-o','command='],{encoding:'utf8'});
-    assert(command.includes('/Unity.app/Contents/MacOS/Unity ') && command.includes(' -batchmode ') &&
-      command.includes(' -projectPath '+project+' '),'Expected the disposable batch Editor');
-    assert(Array.isArray((yield call('hierarchy')).objects));
-    for(const action of ['play','pause','step','resume','stop']){
-      const result=yield call(action);
-      assert(result.verified && result.pid===state.pid);
-      console.log('Verified',action,result.frame);
-    }
-    assert(!(yield call('status')).playing);
-    yield {tool:'computer_indicator',action:'stop'};
     return;
   }
   if(id==='native'||id==='foreground'){
@@ -315,7 +295,7 @@ async function scenario(id) {
         }
         if(id==='safety'){
           const names=input.tools.map(t=>t.function?.name);
-          for(const key of ['browser','unity','background','vision','session'])assert(names.includes('computer_'+key));
+          for(const key of ['browser','background','vision','session'])assert(names.includes('computer_'+key));
           for(const key of ['focus','click','type','move','scroll','press','tap','drag','screenshot','highlight'])
             assert(!names.includes('computer_'+key),'Unexpected foreground tool '+key);
         }
@@ -450,7 +430,7 @@ async function scenario(id) {
   }
 }
 
-for (const key of keys.length ? keys : Object.keys(sites).filter(k=>!['native','foreground','unity','extension','model','qwen','six','edgeTab'].includes(k))) {
+for (const key of keys.length ? keys : Object.keys(sites).filter(k=>!['native','foreground','extension','model','qwen','six','edgeTab'].includes(k))) {
   try { await scenario(key); }
   catch (error) {
     process.exitCode = 1;
