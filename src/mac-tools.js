@@ -1,0 +1,151 @@
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
+import { browserLimit } from './browser-capacity.js';
+
+const str={type:'string'}, num={type:'integer',minimum:0};
+function tool(name,description,actions,extra={}){
+  return {name,description,inputSchema:{type:'object',required:['action'],additionalProperties:false,
+    properties:{action:{type:'string',enum:actions},session:str,...extra}}};
+}
+export const extraTools=[
+  tool('session','Open an isolated session. Pass returned session to subsequent calls. Close to release resources.',['open','close']),
+  tool('vision','Use bound inactive target. list returns window IDs. capture returns PNG and one-use frame. ocr reads one window.',['status','list','capture','ocr'],{target:str,window:num}),
+  tool('input','Experimental. Use target + fresh capture frame, PNG pixel x,y and toX,toY for drag. Only one visible app window. Verify effect separately.',['status','click','drag','key'],{target:str,frame:str,x:num,y:num,toX:num,toY:num,key:{enum:['Up','Down','Left','Right','Space','Tab','Enter','Escape'],type:'string'}}),
+  tool('browser','One disposable Chromium per session. open or navigate with url. Use tree for fresh refs. Close when done.',['open','navigate','tree','inspect','click','set','close'],{url:str,ref:str,value:str,query:str,offset:num}),
+  tool('unity','Local Unity bridge. Supply absolute project path. Confirm writes, verify status.',['status','hierarchy','play','pause','resume','step','stop'],{project:str})
+];
+const browsers=new Set();
+const busy=new Set();
+export async function exclusive(key,fn){
+  if(busy.has(key))throw Error('Target busy in another session');
+  busy.add(key);
+  try{return await fn()}finally{busy.delete(key)}
+}
+function native(name,args,signal,body){
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const proc=execFile(fileURLToPath(new URL('../backends/macos/'+name,import.meta.url)),args.map(String),
+      {signal:body?undefined:signal,timeout:15000,maxBuffer:16*1024*1024},(err,out,stderr)=>{
+        if(err)return reject(Error(stderr.trim()||err.message));
+        try{resolve(JSON.parse(out))}catch{reject(Error('Invalid helper output'))}
+      });
+    proc.stdin.on('error',()=>{});
+    proc.stdin.end(body?JSON.stringify(body):'');
+  });
+}
+export function validate(name,a){
+  const schema=extraTools.find(t=>t.name===name)?.inputSchema;
+  if(!schema||!Object.hasOwn(a,'action'))throw Error('Expected action');
+  const fields={
+    input:{status:[],key:['target','frame','key'],click:['target','frame','x','y'],drag:['target','frame','x','y','toX','toY']},
+    browser:{open:['url'],navigate:['url'],tree:['query','offset'],inspect:['ref'],click:['ref'],set:['ref','value'],close:[]},
+    vision:{status:[],list:['target'],capture:['target','window'],ocr:['target','window']},
+    unity:Object.fromEntries(schema.properties.action.enum.map(action=>[action,['project']])),
+    session:{open:[],close:[]}
+  }[name];
+  if(!schema.properties.action.enum.includes(a.action))throw Error('Invalid action');
+  const allowed=fields[a.action];
+  for(const field of allowed)if(!['query','offset'].includes(field)&&!Object.hasOwn(a,field))throw Error('Missing '+field);
+  for(const [k,v] of Object.entries(a)){
+    if(!['action','session',...allowed].includes(k))throw Error('Unexpected '+k);
+    const p=Object.hasOwn(schema.properties,k)&&schema.properties[k];
+    if(!p || (p.type==='integer'?(!Number.isSafeInteger(v)||v<0):typeof v!=='string') || (p.enum&&!p.enum.includes(v)))throw Error('Unsupported parameter: '+k);
+  }
+}
+export function features(approve,check){
+  let browser,frame;
+  async function close(){
+    frame=undefined;
+    const current=browser;
+    browser=undefined;
+    if(current)try{await current.close()}finally{browsers.delete(current)}
+  }
+  async function run(name,a,signal){
+    validate(name,a);
+    const {action,session,...args}=a;
+    if(name==='unity'){
+      if(!a.project?.startsWith('/'))throw Error('Absolute Unity project path required');
+      const project=await realpath(a.project);
+      const {unity}=await import('./mac-unity.js');
+      return exclusive('project:'+project,async()=>{
+        if(!['status','hierarchy'].includes(action)){
+          const state=await unity({project,action:'status',signal});
+          if(state.busy||state.active)throw Error('Unity is active or busy');
+          return exclusive('pid:'+state.pid,async()=>{
+            await approve(['Unity',action,state.pid,project]);
+            signal.throwIfAborted();
+            const current=await unity({project,action:'status',signal});
+            if(current.pid!==state.pid||current.scene!==state.scene||current.playing!==state.playing||current.paused!==state.paused)throw Error('Unity state changed');
+            return unity({project,action,signal});
+          });
+        }
+        signal.throwIfAborted();
+        return unity({project,action,signal});
+      });
+    }
+    if(name==='browser'){
+      if(action==='close'){await close();return {closed:true}}
+      if(action==='open'){
+        if(browser)throw Error('Close current browser first');
+        const {MacBrowser}=await import('./mac-browser.js');
+        if(browsers.size>=browserLimit())throw Error('Browser capacity reached');
+        browser=new MacBrowser();
+        browsers.add(browser);
+      }
+      if(!browser)throw Error('Open browser first');
+      try{
+        if(!['tree','inspect'].includes(action)){
+          const url=a.url?new URL(a.url):null;
+          if(url&&(!['https:','http:'].includes(url.protocol)||url.username||url.password))throw Error('Invalid URL');
+          await approve(['Isolated browser',action,url?.origin||a.ref]);
+        }
+        signal.throwIfAborted();
+        return await browser.run({action,...args,signal});
+      }catch(err){if(action==='open'||signal.aborted)await close();throw err}
+    }
+    if(action==='status')return native(name,name==='vision'?['status']:['--status'],signal);
+    const b=await check(a.target);
+    if(name==='vision'){
+      const list=await native('vision',['list',b.pid],signal);
+      if(action==='list')return list;
+      const w=list.windows.find(x=>x.id===a.window);
+      if(!w)throw Error('Expected a current window ID from list');
+      frame=undefined;
+      const result=await native('vision',[action,b.pid,w.id],signal);
+      await check(a.target);
+      if(action==='ocr')return result;
+      const {png,width,height,bounds,...meta}=result;
+      if(!bounds||Object.keys(w).some(k=>w[k]!==bounds[k]))throw Error('Window changed during capture');
+      if(!png||!width||!height)throw Error('Invalid image');
+      frame={id:randomUUID(),target:b.target,w,width,height,time:Date.now()};
+      return {png,frame:frame.id,width,height,...meta};
+    }
+    return exclusive('pid:'+b.pid,async()=>{
+      const f=frame;
+      frame=undefined;
+      if(!f||f.id!==a.frame||f.target!==b.target||Date.now()-f.time>30000)throw Error('Capture a fresh frame');
+      await check(a.target,true);
+      const {w,width,height}=f;
+      if(!w.title)throw Error('Window title required');
+      const point=(x,y)=>{
+        if(!Number.isInteger(x)||!Number.isInteger(y)||x>=width||y>=height)throw Error('Outside PNG');
+        return [Math.floor(x*w.width/width),Math.floor(y*w.height/height)];
+      };
+      const body={pid:b.pid,action,window:w.id,title:w.title,x:w.x,y:w.y,width:w.width,height:w.height};
+      if(action==='key'){
+        if(!a.key)throw Error('Key required');
+        body.key=a.key;
+      }else{
+        [body.px,body.py]=point(a.x,a.y);
+        if(action==='drag')[body.toX,body.toY]=point(a.toX,a.toY);
+      }
+      await approve([b.name,b.pid,action,a.key||[a.x,a.y,a.toX,a.toY],w.title]);
+      await check(a.target,true);
+      if(Date.now()-f.time>75000)throw Error('Expired frame');
+      return native('input',[],signal,body);
+    });
+  }
+  return {run,close};
+}

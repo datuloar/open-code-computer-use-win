@@ -14,7 +14,7 @@ const tool=(name,args={})=>rpc('tools/call',{name,arguments:args});
 const data=r=>{assert(!r.isError,r.content[0].text);return JSON.parse(r.content[0].text)};
 try{
   await rpc('initialize');
-  assert.equal((await rpc('tools/list')).tools.length,3);
+  assert.deepEqual((await rpc('tools/list')).tools.map(t=>t.name).sort(),['background','browser','indicator','input','session','unity','vision','windows']);
   const a=data(await tool('windows'));
   console.log('apps',a.apps.length,'trusted',a.trusted);
   assert(a.trusted);

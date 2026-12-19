@@ -18,3 +18,5 @@ shots/
 PACKAGE-MANIFEST.json
 backends/macos/*.app/
 backends/macos/confirm
+backends/macos/vision
+backends/macos/input
