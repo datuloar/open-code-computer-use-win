@@ -1,3 +1,19 @@
+# OpenCode Computer Use for macOS
+
+Local macOS fork of [OpenCode Computer Use for Windows](https://github.com/datuloar/open-code-computer-use-win). The Windows instructions below apply only to Windows.
+
+## Mac quick start
+
+On the configured Mac, open **OpenCode Mac.command** or run `./mac-opencode` in your working directory using the absolute path to the launcher. It uses the adjacent OpenCode installation or an existing opencode on PATH and adds the computer MCP server for that invocation. It does not edit global settings. A model provider is needed for real prompts. Tool results including window contents can be sent to that provider.
+
+For a fresh Git checkout on another Mac, install Node 18+, OpenCode and Swift. Build the confirmation panel from the repository root with `swiftc backends/macos/confirm.swift -o backends/macos/confirm`. If Mac Window Control is missing, run `bash backends/macos/build.sh`, copy the resulting app into /Applications and enable it in Accessibility. Replacing a signed build can invalidate existing approvals. Do not rebuild the app on a configured machine unless necessary.
+
+Use `./mac-opencode mcp list` to check the connection. For native plugin loading, use opencode/plugin.js with Node on PATH instead of the wrapper. See [Mac tools](opencode/MAC.md). A separate panel requires approval after a five-second countdown for every write. Cancel with the button or Esc. Timeout is 45 seconds. Check the outcome after every action. Buttons without titles are intentionally unavailable. This version does not port Windows PowerShell commands, browser automation, screen capture or coordinate input.
+
+Run `node test/mac-smoke.mjs` with a local model fixture and `node test/mac-check.mjs` with Unity Hub open in the background. On macOS run the upstream suite with a canonical temporary path using `TMPDIR="$(cd "$TMPDIR" && pwd -P)" node test/run.mjs`.
+
+---
+
 # OpenCode Computer Use for Windows
 
 [![Windows checks](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml)

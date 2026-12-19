@@ -1,0 +1,15 @@
+#!/bin/bash
+set -eu
+root="$(cd "$(dirname "$0")" && pwd)"
+bin="$root/../OpenCode/node_modules/opencode-darwin-arm64/bin/opencode"
+if [[ ! -x "$bin" ]]; then bin=$(command -v opencode); fi
+export OPENCODE_CONFIG_CONTENT="$(node --input-type=module - "$root" <<'JS'
+import {pathToFileURL} from 'node:url';
+const config=JSON.parse(process.env.OPENCODE_CONFIG_CONTENT||'{}');
+const {configure}=await import(pathToFileURL(process.argv[2]+'/src/macos.js'));
+configure(config,process.execPath);
+console.log(JSON.stringify(config));
+JS
+)"
+test -n "$OPENCODE_CONFIG_CONTENT"
+exec "$bin" "$@"

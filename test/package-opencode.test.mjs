@@ -113,7 +113,7 @@ test('a fresh exported copy installs, repeats and uninstalls from a path with sp
   const nativeConfig = {};
   await hooks.config(nativeConfig);
   assert.equal(nativeConfig.mcp.computer.command[1], join(result.directory, 'opencode/mcp.js'));
-  assert.ok(nativeConfig.instructions.includes(join(result.directory, 'opencode/INSTRUCTIONS.md')));
+  assert.ok(nativeConfig.instructions.includes(join(result.directory, process.platform === 'darwin' ? 'opencode/MAC.md' : 'opencode/INSTRUCTIONS.md')));
   await hooks.dispose();
   const { installOpenCode, parseConfig } = await import(pathToFileURL(join(result.directory, 'src/install-opencode.js')).href);
   const configDir = join(parent, 'fresh config');

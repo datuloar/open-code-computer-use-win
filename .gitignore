@@ -16,3 +16,5 @@ backups/
 shots/
 .playwright-mcp/
 PACKAGE-MANIFEST.json
+backends/macos/*.app/
+backends/macos/confirm
