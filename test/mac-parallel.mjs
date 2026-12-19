@@ -24,8 +24,8 @@ try{
   assert.notEqual(a,b);
   const [x,y]=await Promise.all([a,b].map(session=>call('windows',{session})));
   assert(x.trusted&&y.trusted);
-  const pid=x.apps.find(app=>app.name==='Unity Hub'&&app.pid!==x.frontmostPID)?.pid;
-  assert(pid,'Requires Unity Hub in background');
+  const pid=x.apps.find(app=>app.pid===Number(process.argv[2])&&app.pid!==x.frontmostPID)?.pid;
+  assert(pid,'Pass an inactive test app PID');
   const [left,right]=await Promise.all([a,b].map(session=>call('background',{action:'bind',pid,session})));
   assert.notEqual(left.target,right.target);
   await assert.rejects(call('background',{session:b,target:left.target,action:'tree'}),/Bind/);

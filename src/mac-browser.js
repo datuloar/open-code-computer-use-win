@@ -19,7 +19,10 @@ function macBudget(capacity) {
     const inactive = Number(vm.match(/Pages inactive:\s+(\d+)/)[1]);
     const backed = Number(vm.match(/File-backed pages:\s+(\d+)/)[1]);
     const speculative = Number(vm.match(/Pages speculative:\s+(\d+)/)[1]);
-    const cache = Math.min(inactive, Math.max(0, backed - speculative)) * size / 2;
+    const pressure = execFileSync('/usr/sbin/sysctl',['-n','kern.memorystatus_vm_pressure_level'],{encoding:'utf8',timeout:1000}).trim();
+    if (pressure !== '1') return budget;
+    const fraction = slots.size === 0 ? 2/3 : 1/2;
+    const cache = Math.min(inactive, Math.max(0, backed - speculative)) * size * fraction;
     return browserBudget({limit:browserLimit(), threads:capacity.previous.threads,
       freeGiB:(freemem()+cache)/2**30, busy:capacity.busy, active:slots.size,
       starting:[...slots.values()].filter(slot=>!slot.started).length});

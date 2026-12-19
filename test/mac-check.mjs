@@ -18,8 +18,8 @@ try{
   const a=data(await tool('windows'));
   console.log('apps',a.apps.length,'trusted',a.trusted);
   assert(a.trusted);
-  const pid=a.apps.find(x=>x.name==='Unity Hub'&&x.pid!==a.frontmostPID)?.pid;
-  assert(pid,'Test needs inactive Unity Hub');
+  const pid=a.apps.find(x=>x.pid===Number(process.argv[2])&&x.pid!==a.frontmostPID)?.pid;
+  assert(pid,'Pass an inactive test app PID');
   assert((await tool('background',{action:'bind',pid:a.frontmostPID})).isError);
   const {target,elements}=data(await tool('background',{action:'bind',pid}));
   assert(elements.length);

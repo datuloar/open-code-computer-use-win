@@ -31,6 +31,12 @@ const tools = [
 for(const tool of tools)tool.inputSchema.properties.session=str;
 if((process.env.OPENCODE_CU_BACKGROUND_ONLY??'0')==='0')tools.push(...extraTools);
 
+export function buttonLabel(e){
+  if(!e.press || e.role!=='AXButton')return '';
+  if(/copy|cut|paste|focus|clipboard|activate|копир|встав|фокус|вырез|буфер|активир/i.test(e.title+' '+e.description))return '';
+  return e.title.trim()||e.description.trim();
+}
+
 function session(){
   let child, lines, seq=0, binding, approval, active, closed=false;
   const extra=features(approve,check);
@@ -103,15 +109,14 @@ function session(){
     if(!e) throw Error('Stale ref. Refresh tree');
     if(action==='inspect') return e;
     const press=action==='invoke';
-    if(press && /copy|cut|paste|focus|clipboard|activate|копир|встав|фокус|вырез|буфер|активир/i.test(e.title+' '+e.description))throw Error('Focus and clipboard actions unavailable');
-    if(press ? (!e.press || e.role!=='AXButton' || !e.title.trim()) :
+    if(press ? !buttonLabel(e) :
        (!['set','append'].includes(action)||!e.editable||e.valueTruncated||typeof value!=='string')) throw Error('Unsupported control or action');
     const text=action==='append'?e.value+value:value;
     if(!press && text.length>300) throw Error('Limit is 300 characters');
     b.rows=[];
     return exclusive('pid:'+b.pid,async()=>{
       await check(target,true);
-      await approve([b.name,b.pid,action,e.title||e.description||e.role]);
+      await approve([b.name,b.pid,action,e.title.trim()||e.description.trim()||e.role]);
       await check(target,true);
       const result=await ax(press?'press':'set_text',press?{id:ref}:{id:ref,text});
       if(!press&&!result.verified)throw Error('Readback failed. Inspect before retrying');

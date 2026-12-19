@@ -12,7 +12,7 @@ Use `./mac-opencode mcp list` to check the connection. For native plugin loading
 
 Experimental input supports click, drag and selected keys on a single visible inactive window. AppKit or the target can ignore an event, activate the application or direct a key to its focused control. Verify after each attempt. The helper never switches to global mouse or keyboard injection. Do not use it on sensitive windows. Desktop writes and active browser steps require a local approval. Use session open to create up to six additional logical sessions per server, and session close when finished. Sessions isolate references, browser profiles and cancellation, but share the local user account and one approval panel. Locks apply within one server process.
 
-Run `node test/mac-smoke.mjs` with a local model fixture and `node test/mac-check.mjs` with Unity Hub open in the background. On macOS run the upstream suite with a canonical temporary path using `TMPDIR="$(cd "$TMPDIR" && pwd -P)" node test/run.mjs`.
+Run `node test/mac-smoke.mjs` with a local model fixture and `node test/mac-web-flow.mjs` for a local search and navigation scenario. For native applications, open a disposable document in a separate inactive test process. Run `node test/mac-check.mjs PID` and `node test/mac-parallel.mjs PID` with its numeric PID. The Accessibility backend reads every exposed window of that process. A verified edit checks the field value only. Check disk persistence separately. On macOS run the upstream suite with a canonical temporary path using `TMPDIR="$(cd "$TMPDIR" && pwd -P)" node test/run.mjs`.
 
 ---
 
