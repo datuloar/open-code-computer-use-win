@@ -6,39 +6,43 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+
   release:
-    runs-on: windows-latest
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: 22
-      - name: Check version tag
-        shell: powershell
-        run: |
-          $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
-          $expectedTag = 'v' + $version
-          if ($env:GITHUB_REF_NAME -ne $expectedTag) {
-            throw "Release tag '$env:GITHUB_REF_NAME' does not match package.json version '$version'. Push tag '$expectedTag' to release this package."
-          }
-      - name: Build release
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File package-opencode.ps1 -OutputDir dist/release -Repository $env:GITHUB_REPOSITORY
-      - name: Publish release assets
-        shell: powershell
+          pattern: opencode-computer-use*
+          merge-multiple: true
+          path: dist/release
+      - name: Verify and publish both packages
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $archive = @(Get-ChildItem -LiteralPath dist/release -Filter '*.zip')
-          if ($archive.Count -ne 1) { throw 'Expected exactly one release archive.' }
-          gh release view $env:GITHUB_REF_NAME --json tagName > $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:GITHUB_REF_NAME ($archive[0].FullName) dist/release/SHA256SUMS.txt
-          } else {
-            $notes = Join-Path 'packaging/releases' ($env:GITHUB_REF_NAME + '.md')
-            $options = if (Test-Path -LiteralPath $notes -PathType Leaf) { @('--notes-file', $notes) } else { @('--generate-notes') }
-            gh release create $env:GITHUB_REF_NAME ($archive[0].FullName) dist/release/SHA256SUMS.txt --verify-tag --title $env:GITHUB_REF_NAME @options
-          }
-          if ($LASTEXITCODE -ne 0) { throw 'GitHub release upload failed.' }
+          version="$(jq -r .version package.json)"
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Expected tag v$version"; exit 1; }
+          notes="$GITHUB_WORKSPACE/packaging/releases/$GITHUB_REF_NAME.md"
+          cd dist/release
+          zip="opencode-computer-use-$version.zip"
+          mac="opencode-computer-use-$version-macos.tar.gz"
+          test -s "$zip"
+          test -s "$mac"
+          sha256sum -c SHA256SUMS.txt
+          sha256sum "$zip" "$mac" > SHA256SUMS.txt
+          if gh release view "$GITHUB_REF_NAME" --json tagName >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$zip" "$mac" SHA256SUMS.txt
+          else
+            options=(--generate-notes)
+            if [[ -f "$notes" ]]; then options=(--notes-file "$notes"); fi
+            gh release create "$GITHUB_REF_NAME" "$zip" "$mac" SHA256SUMS.txt --verify-tag --title "$GITHUB_REF_NAME" "${options[@]}"
+          fi

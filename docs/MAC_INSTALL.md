@@ -2,7 +2,11 @@
 
 Use macOS 14.2 or newer. Install Node.js 18+ and OpenCode. The app expects Node in Homebrew or /usr/local/bin and looks for OpenCode there or in ~/.opencode/bin. Set up your provider in OpenCode. The menu app manages integration, while the actual tasks run inside OpenCode.
 
-## From a checkout
+## From the macOS archive or a checkout
+
+Download the `-macos.tar.gz` source archive from [Releases](https://github.com/datuloar/open-code-computer-use-win/releases/latest).
+Extract it and open Terminal in the `opencode-computer-use` folder. The archive preserves
+the executable permissions on the launchers. You can also use a Git checkout.
 
 Install Xcode Command Line Tools. Run `./install-mac.sh` to build an ad hoc signed app in ~/Applications and connect the installed runtime. No windows are opened during installation. Restart OpenCode. Launch OpenCode Computer Use from Applications to use the OC menu without Terminal. Use Diagnostics or Self-test to inspect readiness. Quit closes only the menu app.
 

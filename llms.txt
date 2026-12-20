@@ -1,8 +1,13 @@
-# OpenCode Computer Use for Windows
+# OpenCode Computer Use for Windows and macOS
 
-> Windows MCP server, OpenCode plugin, skill and CLI. Use background automation for a covered app while the user works elsewhere. Use foreground tools for authorized desktop work. Requires an unlocked Windows desktop, Windows PowerShell 5.1 and Node.js 18+.
+> MCP server, OpenCode plugin and CLI for Windows and macOS. Choose the installation guide for the host operating system.
 
-## Installation
+## macOS
+
+- [Install or remove the macOS app](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/MAC_INSTALL.md). Extract the macOS tar.gz and run ./install-mac.sh to build locally.
+- [Permissions and modes](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/MAC.md) and [macOS agent instructions](https://github.com/datuloar/open-code-computer-use-win/blob/main/opencode/MAC.md). Background control is the default.
+
+## Windows installation
 
 - [Setup skill](https://github.com/datuloar/open-code-computer-use-win/blob/main/opencode/skills/opencode-computer-use-setup/SKILL.md) for installation, updates and troubleshooting. Run node src/doctor.js with --tabs for signed-in tab support. Verify live MCP connection and browser approval separately.
 
@@ -10,7 +15,7 @@
 - [Releases and checksums](https://github.com/datuloar/open-code-computer-use-win/releases/latest): use the versioned opencode-computer-use ZIP.
 - [Install, update and remove](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/INSTALL.md): use install-opencode.ps1 with -Mode BackgroundOnly for the restricted MCP surface or -Mode Both for all tools.
 
-## Runtime
+## Windows runtime
 
 - [Same-origin links in shared tabs](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#follow-links-without-sharing-again) use computer_background with action follow, target and a hyperlink ref. Literal JavaScript routes and _blank links replace the shared page. Keep target on FOLLOWED and discard the old refs. Stop on a redirect, timeout or revocation. Never execute page code.
 

@@ -39,10 +39,17 @@ test('cancellation settles a conditional wait before another observation starts'
   let checks = 0;
   const waiting = waitForControl({ seconds: 30, signal: controller.signal,
     observe: async () => { checks++; return { found: false }; } });
-  await new Promise((done) => setImmediate(done));
-  controller.abort();
-  await assert.rejects(waiting, /abort/i);
+  queueMicrotask(() => controller.abort());
+  await assert.rejects(waiting, { name: 'AbortError' });
   assert.equal(checks, 1);
+});
+
+test('cancellation during an observation discards a ready result', async () => {
+  const controller = new AbortController();
+  await assert.rejects(waitForControl({ seconds: 1, signal: controller.signal, observe: async () => {
+    controller.abort();
+    return { found: true, control: { enabled: true } };
+  } }), { name: 'AbortError' });
 });
 
 test('provider errors and invalid wait settings fail without retrying', async () => {

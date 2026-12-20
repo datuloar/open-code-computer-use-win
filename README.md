@@ -1,18 +1,17 @@
-# OpenCode Computer Use for Windows
+# OpenCode Computer Use for Windows and macOS
 
-**macOS:** [Setup, permissions and session controls](docs/MAC.md) · [Menu app and DMG](docs/MAC_INSTALL.md) · [CLI](docs/MAC_CLI.md)
-
-[![Windows checks](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml)
+[![Windows and macOS checks](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/datuloar/open-code-computer-use-win?label=release)](https://github.com/datuloar/open-code-computer-use-win/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 
-A Windows MCP server, native OpenCode plugin and CLI for desktop automation.
+A native OpenCode plugin, MCP server and CLI for desktop automation on Windows and macOS.
 **Keep typing in one app while OpenCode works in another.** The agent can inspect a covered
 window, edit fields, activate controls and verify the result without sending global input.
 For web tasks you can [share one signed-in Chrome or Edge tab](#use-a-signed-in-tab)
 or [open an isolated browser](#browse-without-taking-the-desktop).
 
-[Download the latest release](https://github.com/datuloar/open-code-computer-use-win/releases/latest) ·
+[Windows setup](#windows) · [macOS setup](#macos) ·
+[Downloads](https://github.com/datuloar/open-code-computer-use-win/releases/latest) ·
 [Russian guide](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/README.ru.md) ·
 [Agent setup](docs/AGENT_SETUP.md) · [Diagnostics](docs/INSTALL.md#confirm-the-connection) · [MCP examples](docs/BACKGROUND.md) · [llms.txt](llms.txt)
 
@@ -31,6 +30,20 @@ Work in another process. Minimized windows, games and elevated apps may be unava
 An app can still open a dialog or request focus.
 
 ## Install
+
+### macOS
+
+Use macOS 14.2 or newer, Xcode Command Line Tools, Node.js 18+ and OpenCode.
+Download the `-macos.tar.gz` source archive from [Releases](https://github.com/datuloar/open-code-computer-use-win/releases/latest).
+Extract it, open Terminal in the extracted folder and run `./install-mac.sh`.
+This builds the menu app locally in `~/Applications` and connects it to OpenCode.
+Restart OpenCode. Background control is the default.
+
+[Permissions and session controls](docs/MAC.md) · [Menu app and removal](docs/MAC_INSTALL.md) · [macOS CLI](docs/MAC_CLI.md)
+
+The remaining instructions on this page cover Windows.
+
+### Windows
 
 Use native Windows PowerShell 5.1, Node.js 18+ and OpenCode with a tool-capable model.
 No npm install, driver, administrator account or .NET SDK is required for ordinary apps.

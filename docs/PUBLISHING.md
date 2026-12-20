@@ -33,8 +33,9 @@ node src/verify.js
 node test/run.mjs
 ```
 
-GitHub runs the first two checks on Windows for pushes and pull requests. The hosted runner
-does not provide a verified interactive desktop, so CI does not run GUI input or physical ESC tests.
+GitHub runs both checks on Windows and macOS for pushes and pull requests. The macOS job
+also installs the extracted source archive in a temporary home, tests the built app and removes it.
+CI does not run interactive desktop input or physical ESC tests.
 See [VALIDATION.md](VALIDATION.md) for local desktop and OpenCode checks.
 
 The maintained Git source does not carry a release integrity manifest. Every clean release export
@@ -72,8 +73,9 @@ git tag "v$version"
 git push origin "v$version"
 ```
 
-The `release` workflow requires the tag to match `package.json`. It builds and verifies the
-export, creates the release and attaches the ZIP and checksum. Add version-specific notes to
+The `release` workflow requires the tag to match `package.json`. It runs both CI jobs and
+publishes their Windows ZIP and macOS source tarball with one `SHA256SUMS.txt`. The Mac
+installer compiles the app locally. Add version-specific notes to
 `packaging/releases/v<version>.md` before tagging. If that file is absent, GitHub generates notes.
 It uses the repository's workflow token; no personal token or package registry account is needed.
 If repository policy blocks release writes, upload the locally built files to a GitHub Release.

@@ -1,4 +1,4 @@
-import {existsSync} from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { backgroundSchema, browserAlias, restrictTools } from './mac-compat.js';
 import { activePID, foregroundTools, foreground, validateForeground } from './mac-foreground.js';
 import { ControlLease } from './control-lease.js';
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 
 const path = relative => fileURLToPath(new URL(relative, import.meta.url));
+const version = JSON.parse(readFileSync(path('../package.json'), 'utf8')).version;
 const installed = '/Applications/Mac Window Control.app/Contents/Resources/launcher.sh';
 const bundled = path('../backends/macos/Mac Window Control.app/Contents/Resources/launcher.sh');
 const launcher = bundled.includes('.app/Contents/Resources/opencode-computer-use/') || !existsSync(installed) ? bundled : installed;
@@ -277,7 +278,7 @@ export function serve(){
     const {id,method,params={}}=req??{};
     if(method==='notifications/cancelled'&&params?.requestId!=null)for(const s of sessions.values())if(s.request===params.requestId)s.stop().catch(()=>{});
     if(id===undefined)return;
-    if(method==='initialize')return send(id,{protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'computer',version:'1.8.1-mac'}});
+    if(method==='initialize')return send(id,{protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'computer',version}});
     if(method==='ping')return send(id,{});
     if(method==='tools/list')return send(id,{tools});
     if(method!=='tools/call')return process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,error:{code:-32601,message:'Unknown method'}})+'\n');

@@ -8,5 +8,5 @@
 <key>CFBundleVersion</key><string>2</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>LSUIElement</key><true/>
-<key>NSAccessibilityUsageDescription</key><string>Чтение окон и управление фоновыми элементами по командам из Codex.</string>
+<key>NSAccessibilityUsageDescription</key><string>OpenCode uses Accessibility to read window controls and perform the actions you request in background apps.</string>
 </dict></plist>

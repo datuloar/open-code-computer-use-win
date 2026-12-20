@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { browserAlias } from '../src/mac-compat.js';
 import { parseMacCommand } from '../src/mac-cli.js';
 
@@ -27,15 +28,24 @@ test('macOS CLI parses commands without executing UI operations',()=>{
   for(const s of ['key Enter down','run shell','focus','background bind --pid NaN','click 1 4 2 extra','wheel 10'])assert.throws(()=>parsed(s));
 });
 
+function request(call, env = {}) {
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', "import {serve} from './src/macos.js';serve()"], {
+    input: JSON.stringify({ id: 1, jsonrpc: '2.0', ...call }) + '\n', encoding: 'utf8', timeout: 5000,
+    env: { PATH: process.env.PATH, ...env }
+  });
+  assert.equal(child.status, 0, child.stderr);
+  return JSON.parse(child.stdout).result;
+}
+
+test('macOS MCP advertises the installed package version', () => {
+  const info = request({ method: 'initialize', params: { protocolVersion: '2025-06-18' } }).serverInfo;
+  assert.equal(info.version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+});
+
 test('macOS windowless dispatch and targeted input are enforced beyond tools/list',()=>{
-  const rpc=(env,name,args)=>{
-    const call=name?{method:'tools/call',params:{name,arguments:args}}:{method:'tools/list'};
-    const child=spawnSync(process.execPath,['--input-type=module','-e',"import {serve} from './src/macos.js';serve()"],{
-      input:JSON.stringify({id:1,jsonrpc:'2.0',...call})+'\n',encoding:'utf8',timeout:5000,env:{PATH:process.env.PATH,...env}
-    });
-    assert.equal(child.status,0,child.stderr);
-    return JSON.parse(child.stdout).result;
-  };
+  const rpc = (env, name, args) => request(name
+    ? { method: 'tools/call', params: { name, arguments: args } }
+    : { method: 'tools/list' }, env);
   const env={OPENCODE_CU_MAC_WINDOWLESS:'1',OPENCODE_CU_MAC_FOREGROUND:'1',OPENCODE_CU_MAC_TARGETED:'1'};
   const list=rpc(env).tools;
   assert.deepEqual(list.map(t=>t.name).sort(),['browser','indicator','session','vision']);

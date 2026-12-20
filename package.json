@@ -1,7 +1,7 @@
 {
   "name": "opencode-computer-use",
-  "version": "1.8.1",
-  "description": "Windows MCP server, OpenCode plugin and CLI for computer use. Automate a covered app while you keep typing in another, or use guided desktop input, UI Automation and OCR.",
+  "version": "1.9.0",
+  "description": "OpenCode plugin, MCP server and CLI for Windows and macOS. Work in background apps and isolated browsers while keeping the desktop available.",
   "type": "module",
   "main": "opencode/plugin.js",
   "exports": {
@@ -32,7 +32,8 @@
     "node": ">=18"
   },
   "os": [
-    "win32", "darwin"
+    "win32",
+    "darwin"
   ],
   "keywords": [
     "opencode",
@@ -51,6 +52,7 @@
     "screenshot",
     "sendinput",
     "windows",
+    "macos",
     "skill"
   ],
   "license": "MIT",

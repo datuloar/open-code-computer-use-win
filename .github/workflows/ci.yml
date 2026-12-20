@@ -2,7 +2,9 @@ name: verify
 
 on:
   push:
+    branches: ['**']
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -24,6 +26,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: opencode-computer-use
+          if-no-files-found: error
           path: |
             dist/ci/*.zip
             dist/ci/SHA256SUMS.txt
@@ -50,3 +53,28 @@ jobs:
           node test/mac-labels.mjs
           node test/mac-hooks.mjs
           backends/macos/foreground --test-text
+      - name: Package macOS sources with executable launchers
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          node src/package-opencode.js --output-dir dist/mac --repository "$GITHUB_REPOSITORY"
+          COPYFILE_DISABLE=1 tar -czf "dist/opencode-computer-use-$version-macos.tar.gz" -C dist/mac opencode-computer-use
+      - name: Install and test the extracted macOS package
+        run: |
+          export HOME="$(mktemp -d "$RUNNER_TEMP/ocu-home.XXXXXXXX")"
+          export XDG_CONFIG_HOME="$HOME/.config"
+          mkdir "$HOME/source"
+          tar -xzf dist/*-macos.tar.gz -C "$HOME/source"
+          cd "$HOME/source/opencode-computer-use"
+          node src/package-opencode.js --check .
+          test -x ./mac-opencode
+          ./install-mac.sh
+          app="$HOME/Applications/OpenCode Computer Use.app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$(node -p "require('./package.json').version")"
+          "$app/Contents/Resources/opencode-computer-use/mac-opencode" self-test
+          ./uninstall-mac.sh
+          test ! -e "$app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencode-computer-use-macos
+          if-no-files-found: error
+          path: dist/*-macos.tar.gz

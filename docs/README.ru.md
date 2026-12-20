@@ -1,4 +1,11 @@
-# OpenCode Computer Use для Windows
+# OpenCode Computer Use для Windows и macOS
+
+**На Mac** скачайте архив `-macos.tar.gz` из [релиза](https://github.com/datuloar/open-code-computer-use-win/releases/latest).
+Распакуйте его, откройте Терминал в папке проекта и выполните `./install-mac.sh`.
+Нужны macOS 14.2 или новее, Xcode Command Line Tools, Node.js 18+ и OpenCode.
+После сборки перезапустите OpenCode. [Права доступа](MAC.md) · [Установка и удаление](MAC_INSTALL.md)
+
+Дальше описана версия для Windows.
 
 Плагин для OpenCode, MCP-сервер и командная строка для управления приложениями Windows.
 В фоновом режиме агент может изменить текст, нажать кнопку и проверить результат в окне,
