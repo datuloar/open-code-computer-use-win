@@ -38,7 +38,7 @@ try {
   const pages = await Promise.all(ids.map((id, i) => client.call(id, i % 2 ? 'chrome' : 'edge',
     { resource: 'slot-' + i, url: url + i })));
   report.startupMs = Date.now() - started;
-  assert(report.startupMs >= 5000 && pages.every((page, i) => page.includes('TREE job-' + i + ' ')));
+  assert(report.startupMs >= 3000 && pages.every((page, i) => page.includes('TREE job-' + i + ' ')));
   assert.equal(new Set(pages.map(text => /Agent ([A-F]) \|/.exec(text)[1])).size, count);
   const targets = pages.map(text => /^TARGET (\S+)/.exec(text)[1]);
   assert.equal(new Set(targets).size, count);

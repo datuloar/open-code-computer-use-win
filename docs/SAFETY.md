@@ -4,7 +4,7 @@ These Windows safeguards apply to the desktop backend across clients. See
 [MCP session ownership](MCP.md#sessions-and-stopping) for standalone use and
 [macOS controls](MAC.md#session-controls) for Mac permissions, pause and recovery.
 
-Foreground tools send real Windows input. Writes start a five-second on-screen announcement by default.
+Foreground tools send real Windows input. Writes start a three-second on-screen announcement by default.
 The backend refuses input until the indicator publishes readiness. Quiet mode still shows the
 announcement first. The real cursor remains visible unless cursor replacement is explicitly selected.
 The user can save a duration from 0 to 30 seconds through `install-opencode.ps1 -AnnounceSeconds N`.

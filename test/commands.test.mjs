@@ -92,7 +92,7 @@ test('key releases are allowed when the indicator is gone, while key presses rem
 });
 
 test('overlay flags parse into announce seconds and the one-shot actions', () => {
-  assert.deepEqual(parseOverlayFlags([], {}), { announce: 5, quiet: false, hideCursor: false, oneShot: null });
+  assert.deepEqual(parseOverlayFlags([], {}), { announce: 3, quiet: false, hideCursor: false, oneShot: null });
   assert.deepEqual(parseOverlayFlags(['--announce', '0', '--hide-cursor']), {
     announce: 0,
     quiet: false,
@@ -113,8 +113,8 @@ test('overlay rejects nonsense, out-of-range announcements and mixed intents', (
 });
 
 test('countdown configuration is validated and explicit flags override it without blocking cleanup', () => {
-  const environment = { OPENCODE_CU_ANNOUNCE_SECONDS: '3' };
-  assert.equal(parseOverlayFlags([], environment).announce, 3);
+  const environment = { OPENCODE_CU_ANNOUNCE_SECONDS: '5' };
+  assert.equal(parseOverlayFlags([], environment).announce, 5);
   assert.equal(parseOverlayFlags(['--announce', '7'], environment).announce, 7);
   assert.equal(parseOverlayFlags([], { OPENCODE_CU_ANNOUNCE_SECONDS: '0' }).announce, 0);
   assert.equal(parseOverlayFlags([], { OPENCODE_CU_ANNOUNCE_SECONDS: '30' }).announce, 30);

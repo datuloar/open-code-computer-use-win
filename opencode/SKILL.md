@@ -56,7 +56,7 @@ Confirm popups with OCR or an image if needed. Use fresh points for clicks, move
 Focus the window and tap the field before typing. Pass the observed pid to `computer_click`,
 `computer_type` and `computer_press`. Recheck focus after interruptions.
 
-The first input starts the countdown automatically (five seconds by default, configured by the user).
+The first input starts the countdown automatically (three seconds by default, configured by the user).
 Leave timing to the user. Do not restart the indicator between clicks.
 Keep calls sequential within each session. Stop when the interaction is complete, on errors, or before
 file/shell work, unrelated tools, lengthy reasoning or the final response. Use:

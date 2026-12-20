@@ -53,6 +53,12 @@ End each task with `indicator` and `{"action":"stop"}`.
 [Client configurations and a first check](docs/MCP.md) cover paths, permissions,
 tool names and session limits. Skip the OpenCode installers for this setup.
 
+**Running several agents?** Use a current Git checkout for the
+[browser team server](docs/MCP.md#parallel-agents). Start it
+with `node /absolute/path/to/opencode/mcp.js --team`. It gives workers separate
+profiles, a common activity bar and individual stop controls. If your client starts
+one MCP process per chat, configure the same private team key for those processes.
+
 ### macOS
 
 For **OpenCode**, install Xcode Command Line Tools and open Terminal in the extracted
@@ -188,9 +194,9 @@ Chromium windows bound by PID remain read-only. See [browser calls and limitatio
 The two previews from this local test sit side by side here. On your desktop
 they appear in opposite bottom corners.
 
-The Windows plugin supports up to six isolated Chrome or Edge sessions per OpenCode server.
-A [standalone Windows MCP server](docs/MCP.md#sessions-and-stopping) handles one active target.
-For Mac, see [parallel browser sessions](docs/MAC_TEAM.md).
+Use up to six isolated browsers with the Windows OpenCode plugin or
+[standalone team mode on Windows and Mac](docs/MCP.md#parallel-agents).
+For the native Mac integration, see [parallel browser sessions](docs/MAC_TEAM.md).
 
 In OpenCode on Windows, a single
 bar shows agent labels, countdowns and actions. Use `computer_background` with
@@ -221,7 +227,7 @@ Another window can cover it. Minimized windows, games and elevated apps may be u
    returns a window token and a numbered tree of controls.
 2. The agent inspects a control, then uses its reference to append text, invoke a button,
    toggle a checkbox or select an item. If needed, `capture` requests just that window.
-3. The first write starts a five-second countdown by default. The agent verifies the change
+3. The first write starts a three-second countdown by default. The agent verifies the change
    and calls `computer_indicator` with `{"action":"stop"}`. Returning to the target app
    closes the active background session.
 

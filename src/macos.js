@@ -57,7 +57,7 @@ export function buttonLabel(e){
   return e.title.trim()||e.description.trim();
 }
 
-function session(lease){
+export function session(lease){
   let browserTarget, child, lines, seq=0, binding, active, closed=false;
   const gate=indicator(reason=>{
     if(active)active.failure=reason;
@@ -235,7 +235,7 @@ function session(lease){
       return result;
     });
   }
-  return {stop,close,get request(){return active?.id},async execute(id,name,a){
+  return {stop,close,get browserActive(){return Boolean(browserTarget && gate.key)},get request(){return active?.id},async execute(id,name,a){
     if(active||closed)throw Error('Session unavailable');
     active={id,controller:new AbortController()};
     try{

@@ -419,7 +419,7 @@ async function callTool(name, args, signal, lease) {
     backgroundCli(input);
     if (pool && input.action === 'capacity')
       return { content: [{ type: 'text', text: JSON.stringify(pool.capacity(Boolean(activeRequest), input.jobs)) }] };
-    return { content: [{ type: 'text', text: pool ? pool.status() : 'Parallel sessions require the OpenCode plugin' }] };
+    return { content: [{ type: 'text', text: pool ? pool.status() : 'Use opencode/mcp.js --team or the native OpenCode plugin for parallel browsers' }] };
   }
   if (pool && isolatedCall(name, input)) {
     backgroundCli(input);
@@ -471,7 +471,7 @@ async function callTool(name, args, signal, lease) {
   return { content };
 }
 
-function validateArguments(schema, args) {
+export function validateArguments(schema, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new ToolError('arguments must be an object');
   for (const name of schema.required) {
     if (args[name] === undefined) throw new ToolError(`${name} is required`);

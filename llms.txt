@@ -6,7 +6,8 @@
 
 - [Standalone MCP](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md) for Codex, Claude Code, Cursor, VS Code and other local stdio clients. Launch node with the absolute path to opencode/mcp.js in the desktop session. Build the Swift helpers on macOS first. Skip OpenCode installers for other clients.
 - [Check the connection](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#first-check) with windows. Raw names include windows, background and indicator. OpenCode adds the computer_ prefix. Stop with indicator action stop on completion or error. Do not reuse another client's owner.
-- [Select a mode](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#choose-the-tools). OPENCODE_CU_BACKGROUND_ONLY=1 includes browsers on Windows and limits macOS to inactive native apps. For macOS browsers use the default Mac server. The Windows browser pool requires the OpenCode plugin.
+- [Select a mode](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#choose-the-tools). OPENCODE_CU_BACKGROUND_ONLY=1 includes browsers on Windows and limits macOS to inactive native apps.
+- [Parallel agents](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#parallel-agents) use node with opencode/mcp.js and --team on Windows and Mac. For separate MCP processes configure a shared private OPENCODE_CU_TEAM_KEY outside agent prompts. Check capacity, open one session per worker, pass that token and target, verify changes and close only that session. Never share session tokens or control personal tabs in team mode.
 - [Releases and checksums](https://github.com/datuloar/open-code-computer-use/releases/latest) include a Windows ZIP and a macOS source tarball.
 
 ## macOS

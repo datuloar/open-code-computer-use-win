@@ -5,7 +5,7 @@ local process over standard input and output (stdio). OpenCode is optional. This
 does not modify OpenCode, start a web server or require a model key in the MCP server.
 
 [Codex](#codex) · [Claude Code](#claude-code) · [Cursor](#cursor) · [VS Code](#vs-code) ·
-[Other clients](#other-clients) · [First check](#first-check)
+[Other clients](#other-clients) · [First check](#first-check) · [Parallel agents](#parallel-agents)
 
 ## Prepare the computer
 
@@ -154,6 +154,91 @@ these instructions if your client supports project rules.
 > ambiguous or an action fails, stop and report what happened. Never retry with global
 > input. Call indicator with {"action":"stop"} when finished or on error.
 
+## Parallel agents
+
+Use a current checkout of [main](https://github.com/datuloar/open-code-computer-use)
+that contains `src/browser-team.js`. The 1.9.0 archives ignore `--team` and launch the
+ordinary server. Check that the server identifies itself as `computer-team` and lists
+only the three tools below before delegating.
+
+For independent web tasks on Windows or macOS, register a second stdio server named
+`browser_team`. Use the same Node command and absolute script path as above. Add
+`--team` as a separate argument. This server exposes only `session`, `background` and
+`indicator`. It controls disposable Chrome and Edge profiles. Native input and personal
+tabs stay on the regular server and require exclusive access.
+
+| How your client launches MCP | Configuration |
+|---|---|
+| All workers share a single server process | Use `--team` alone. Give each worker a private session. |
+| Each chat or worker launches a new server process | Set the same private `OPENCODE_CU_TEAM_KEY` in each team server's environment. |
+
+If unsure, use the second option. Generate a key once on your own machine.
+
+```sh
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
+
+Keep the 64 lowercase hex characters in private client settings. Keep the key out of
+source control, prompts and tool arguments. Anyone with the key on this computer can
+join the team and start their own isolated browser. Use the same checkout, countdown,
+browser limit and preview settings for all members.
+
+For Codex, add a separate entry in your user configuration.
+
+```toml
+[mcp_servers.browser_team]
+command = "node"
+args = ["C:/Tools/opencode-computer-use/opencode/mcp.js", "--team"]
+
+[mcp_servers.browser_team.env]
+OPENCODE_CU_TEAM_KEY = "REPLACE_WITH_YOUR_PRIVATE_KEY"
+```
+
+For a JSON client, place the following entry **inside** `mcpServers` or the VS Code
+`servers` object in private settings. In VS Code include `"type": "stdio"` in the entry.
+For Claude Code use the same command, arguments and environment in your local MCP configuration.
+
+```json
+{
+  "browser_team": {
+    "command": "node",
+    "args": ["C:/Tools/opencode-computer-use/opencode/mcp.js", "--team"],
+    "env": { "OPENCODE_CU_TEAM_KEY": "REPLACE_WITH_YOUR_PRIVATE_KEY" }
+  }
+}
+```
+
+On Mac, leave `OPENCODE_CU_BACKGROUND_ONLY` and `OPENCODE_CU_MAC_WINDOWLESS` unset for
+this entry. Both settings restrict ordinary browser navigation on macOS.
+The keyed mode starts a local coordinator on demand. It uses a Windows named pipe or
+a Unix domain socket on Mac. It opens no TCP port and shuts down after the last client
+disconnects. Without a key, the team stays inside one MCP process.
+
+### Give each worker its own browser
+
+1. The coordinator calls `background` with `{"action":"capacity","jobs":7}`.
+   Assign up to `recommended` independent tasks, subject to the client's own limits.
+   If zero are available, wait. Capacity is an estimate. The client creates the agents.
+2. Each worker calls `session` with `{"action":"open"}`. Keep the returned `session`
+   private to that worker. Opening a session does not reserve a browser.
+3. Call `background` with `{"action":"edge","session":"TOKEN","url":"https://example.org/","resource":"draft-42"}`.
+   Replace `TOKEN` with that worker's token. Choose `chrome` for Chrome. Use the same
+   resource key for writes to the same document. Another worker cannot reserve it until release.
+4. Reuse the exact returned target and the same session for every action, for example
+   `{"action":"tree","session":"TOKEN","target":"TARGET"}`. Keep calls sequential
+   within each session. Other workers may proceed in parallel.
+5. Monitor with `background` and `{"action":"sessions"}`. Progress shows letters and
+   actions without exposing targets, field contents or session tokens.
+6. Verify each result. On completion or error, call `indicator` with
+   `{"action":"stop","session":"TOKEN"}` or `session` with
+   `{"action":"close","session":"TOKEN"}`. Both retire the token. After cancellation
+   check for partial changes before retrying. Disconnect clears that connection's workers.
+
+The first action in each browser has a visible three-second countdown by default.
+Set `OPENCODE_CU_ANNOUNCE_SECONDS` to change it or `OPENCODE_CU_MAX_BROWSERS` to limit
+the team to 1–6 profiles. Idle team sessions expire after 60 seconds. Start a new session
+after expiry. Physical Esc applies to the group. Never resume on the user's behalf.
+
 ## Sessions and stopping
 
 The native OpenCode integration supplies instructions and cleans up control when a
@@ -161,8 +246,9 @@ chat goes idle. Standalone clients must **explicitly stop control** before chang
 targets and when a task ends. Keep one server process per independent client. Never
 copy owner or routing variables from another session.
 
-- On Windows, use one active target per standalone server. The [parallel browser pool](BACKGROUND.md#parallel-browsers)
-  and its capacity recommendations require the OpenCode plugin. Physical Esc stops input.
+- On Windows, the ordinary standalone server handles one active target. Use
+  [team mode](#parallel-agents) or the [native OpenCode pool](BACKGROUND.md#parallel-browsers)
+  for multiple browsers. Physical Esc stops input.
 - On macOS, the default server supports [separate browser sessions](MAC_TEAM.md).
   Pass each `session` token only to its own calls, stop it and close it after use.
   Hold Esc to pause and choose Continue or Stop. [macOS controls](MAC.md#session-controls)

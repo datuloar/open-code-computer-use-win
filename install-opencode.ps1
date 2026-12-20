@@ -4,7 +4,7 @@ param(
     [string]$ConfigPath,
     [string]$Model,
     [ValidateSet('Both', 'BackgroundOnly')][string]$Mode,
-    [ValidateRange(0, 30)][int]$AnnounceSeconds = 5,
+    [ValidateRange(0, 30)][int]$AnnounceSeconds = 3,
     [ValidateSet('Clicks', 'Actions', 'Off')][string]$Preview,
     [ValidateRange(1, 6)][int]$MaxBrowsers,
     [ValidatePattern('^#[0-9A-Fa-f]{6}$')][string]$CursorColor,

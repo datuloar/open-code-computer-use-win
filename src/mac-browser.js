@@ -13,7 +13,7 @@ import { browserUrl, backgroundCli } from './background.js';
 const slots = new Map();
 
 export async function macCapacity(jobs) {
-  if (jobs !== undefined && (!Number.isInteger(jobs) || jobs < 1 || jobs > 2147483647)) throw Error('Invalid jobs');
+  if (jobs !== undefined && (!Number.isInteger(jobs) || jobs < 0 || jobs > 2147483647)) throw Error('Invalid jobs');
   const capacity = new BrowserCapacity();
   try {
     await capacity.firstSample;

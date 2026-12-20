@@ -1,5 +1,9 @@
 # Parallel browser activity on macOS
 
+For a common interface across Mac and Windows, use [`--team`](MCP.md#parallel-agents).
+Use the optional private key when separate MCP processes need to coordinate resource
+locks and capacity. The ordinary macOS server also supports multiple sessions.
+
 In [standalone MCP clients](MCP.md#sessions-and-stopping), use `session` and `browser`
 in the default Mac mode. Open a session for each task and include its token in every
 related call. Close the browser, then close the session. OpenCode prefixes these tool

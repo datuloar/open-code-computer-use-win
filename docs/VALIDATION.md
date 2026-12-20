@@ -13,6 +13,15 @@ for MCP, offline OCR and Unicode. CI also builds and removes the OpenCode menu a
 temporary home. The [team test](MAC_TEAM.md) uses synthetic sessions. Interactive
 permissions, indicators and physical Esc require a logged-in desktop.
 
+### Standalone browser teams
+
+On an unlocked desktop with Chrome and Edge, run `node test/standalone-team.mjs`
+and then `node test/standalone-team.mjs --separate`. The second test uses two
+independent stdio connections and a temporary key. Both use local pages that reply
+only after both browsers connect. They check the default countdown, distinct profiles,
+resource conflicts, cross-session rejection, cancellation, independent edits and
+disconnect cleanup. Run the tests separately from other desktop checks.
+
 ## Windows checks
 
 ```powershell

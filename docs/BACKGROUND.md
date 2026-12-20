@@ -30,7 +30,8 @@ retrying. A new successful observation clears that state.
 Run up to six sessions in the same project on one OpenCode server with the native plugin enabled.
 Both installer modes support this. Give each subagent access to `computer_background` and
 `computer_indicator`. Each needs a distinct OpenCode session ID. The plugin does not spawn agents.
-Separate OpenCode processes, the standalone MCP server and the CLI cannot join this group.
+For other clients use [standalone team mode](MCP.md#parallel-agents). It forms its own
+group. It cannot join an active OpenCode group. Stop one group before using the other.
 
 Before delegating, call `computer_background` with the count of independent unassigned
 jobs. For example, `{"action":"capacity","jobs":7}` can return

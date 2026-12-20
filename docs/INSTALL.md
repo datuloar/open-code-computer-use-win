@@ -117,16 +117,16 @@ does not prove that tools ran; inspect the tool calls in the OpenCode session.
 
 ## Configuration changes
 
-The control countdown defaults to five seconds. Save another duration and restart OpenCode:
+The control countdown defaults to three seconds. Save another duration and restart OpenCode:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -AnnounceSeconds 3
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-opencode.ps1 -AnnounceSeconds 7
 ```
 
 The range is 0 to 30 whole seconds. Zero skips the timed wait; the indicator and input safeguards
 remain active. The installer stores this setting as a string in
 `mcp.computer.environment.OPENCODE_CU_ANNOUNCE_SECONDS` and preserves it on subsequent installations.
-Use `-AnnounceSeconds 5` to restore the default. For CLI or other MCP hosts, set
+Use `-AnnounceSeconds 3` to restore the default. For CLI or other MCP hosts, set
 `OPENCODE_CU_ANNOUNCE_SECONDS`; an explicit `overlay --announce N` overrides it for that CLI session.
 Agents should leave this user setting alone while performing desktop tasks.
 

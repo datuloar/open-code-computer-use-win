@@ -1,6 +1,6 @@
 import { ToolError } from './tool-error.js';
 
-export const DEFAULT_ANNOUNCE_SECONDS = 5;
+export const DEFAULT_ANNOUNCE_SECONDS = 3;
 export const MAX_ANNOUNCE_SECONDS = 30;
 
 export function parseAnnounceSeconds(value = DEFAULT_ANNOUNCE_SECONDS, name = 'announce seconds') {

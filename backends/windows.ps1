@@ -6,7 +6,7 @@ param(
     [Parameter(Position = 4)][string]$A4,
     [Parameter(Position = 5)][string]$A5,
     [Parameter(Position = 6)][string]$A6,
-    [int]$Announce = 5,
+    [int]$Announce = 3,
     [int]$Depth = 6,
     [int]$MaxChars = 1000,
     [string]$TargetPid = '',
@@ -35,7 +35,7 @@ function Set-Invocation {
     param([object[]]$Arguments)
     $script:Command = [string]$Arguments[0]
     $script:operands = New-Object System.Collections.ArrayList
-    $script:Announce = 5
+    $script:Announce = 3
     $script:Depth = 6
     $script:MaxChars = 1000
     $script:TargetPid = ''

@@ -5,7 +5,8 @@ The native OpenCode plugin adds session cleanup and agent instructions.
 For [other MCP clients](docs/MCP.md), configure the local command and stop control explicitly.
 For OpenCode, choose the [Windows installer](docs/AGENT_SETUP.md) or [macOS setup](docs/MAC_INSTALL.md).
 Read the runtime instructions for [Windows](opencode/SKILL.md) or [macOS](opencode/MAC.md).
-For concurrent work, use the [Windows browser pool](docs/BACKGROUND.md#parallel-browsers)
+For concurrent work, use [standalone browser teams](docs/MCP.md#parallel-agents),
+the [Windows browser pool](docs/BACKGROUND.md#parallel-browsers)
 or [macOS browser sessions](docs/MAC_TEAM.md). The [agent index](llms.txt) links the entry points.
 
 ## Project map
@@ -23,6 +24,7 @@ or [macOS browser sessions](docs/MAC_TEAM.md). The [agent index](llms.txt) links
 | `src/backend.js`, `src/host.js` | Process transport, state files and warm backend |
 | `src/browser-session.js`, `src/chromium-pipe.js` | Isolated Chrome and Edge sessions and private pipe |
 | `src/browser-pool.js`, `src/control-lease.js`, `src/browser-capacity.js` | Session routing, isolation, resource keys and browser admission |
+| `src/browser-team.js`, `src/team-transport.js` | Browser-only MCP sessions, per-connection cleanup and optional local coordinator |
 | `src/browser-preview.js`, `backends/csharp/BrowserPanel.cs`, `TeamBar.cs`, `BrowserPreview.cs`, `PreviewChannel.cs` | Shared bar, independent countdowns and local click previews |
 | `src/extension/`, `src/tab-session.js`, `src/tab-host.js`, `src/tab-protocol.js` | User-shared tab, same-origin links, native messaging and document-bound controls |
 | `install-tabs.ps1`, `bin/opencode-cu-tab.cmd` | Per-user Chrome and Edge host registration and launcher |
@@ -49,7 +51,7 @@ or [macOS browser sessions](docs/MAC_TEAM.md). The [agent index](llms.txt) links
 - Background writes require the bound inactive target. Never fall back to foreground input,
   clipboard, screen capture or focus. Recheck the target after countdown and verify changes.
   Run `node test/background-desktop.mjs` for the two-window fixture.
-- The countdown defaults to five seconds. Preserve the user's `OPENCODE_CU_ANNOUNCE_SECONDS` setting
+- The countdown defaults to three seconds. Preserve the user's `OPENCODE_CU_ANNOUNCE_SECONDS` setting
   on reinstall; explicit CLI `--announce` overrides it. Invalid settings must still allow cleanup.
 - Releases must work after the gate closes. Never retry a broker request that was already taken.
   Partial input must be observed before a retry.
@@ -114,6 +116,8 @@ Run `node test/parallel-browser.mjs` and `node test/opencode-parallel.mjs` separ
 for two isolated browsers and two real OpenCode sessions with a local model fixture.
 Run `node test/browser-scale.mjs` and `node test/paint-pair.mjs` separately to test capacity
 and synchronized drawing. Never preview a personal tab or fall back to a desktop capture.
+Run `node test/standalone-team.mjs` and `node test/standalone-team.mjs --separate`
+separately for one and two standalone MCP processes.
 
 For shared tabs, register the local test checkout with `install-tabs.ps1`. Run
 `node test/tab-desktop.mjs chrome` and `node test/tab-desktop.mjs edge` in separate runs.

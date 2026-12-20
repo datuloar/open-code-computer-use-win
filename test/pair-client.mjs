@@ -10,12 +10,14 @@ export async function openPair({ preview = 'actions', image, limit = 2 } = {}) {
   const owner = 'opencode:' + randomUUID();
   const hooks = createOpenCodeHooks({ owner });
   const config = { mcp: { computer: { command: ['node', join(root, 'opencode/mcp.js')],
-    environment: { OPENCODE_CU_BACKGROUND_ONLY: '1', OPENCODE_CU_ANNOUNCE_SECONDS: '5', OPENCODE_CU_PREVIEW: preview,
+    environment: { OPENCODE_CU_BACKGROUND_ONLY: '1', OPENCODE_CU_PREVIEW: preview,
       OPENCODE_CU_MAX_BROWSERS: String(limit) } } } };
   await hooks.config(config);
   const { command, environment } = config.mcp.computer;
+  const env = { ...process.env, ...environment };
+  delete env.OPENCODE_CU_ANNOUNCE_SECONDS;
   const server = spawn(process.execPath, command.slice(1), {
-    env: { ...process.env, ...environment }, windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'],
+    env, windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'],
   });
   const exited = new Promise(resolve => server.once('exit', resolve));
   const replies = new Map();
