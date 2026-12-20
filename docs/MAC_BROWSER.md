@@ -1,5 +1,8 @@
 # Isolated Chromium on macOS
 
+OpenCode displays the tool as `computer_browser`. For [standalone MCP](MCP.md#macos),
+use `browser` in the default macOS mode. Close it with `{"action":"close"}` when done.
+
 MacBrowser launches headless Chrome, Edge or Chromium (optional engine chrome, edge, chromium or auto under /Applications). Every instance uses a private pipe and a new temporary profile, with downloads and clipboard permissions denied. It never attaches to an existing browser. Cross-frame automation, arbitrary page scripts and file URLs are outside this adapter.
 
 Opening a disposable browser starts the countdown once. The indicator stays active for the session. OPENCODE_CU_PREVIEW defaults to clicks. Set it to actions to include field edits and selection or off to disable previews. A thumbnail appears for about three seconds with the action point and drag path. The panel ignores mouse events and does not activate the browser. First and second cursor colors can be set with OPENCODE_CU_CURSOR_COLOR and OPENCODE_CU_SECOND_CURSOR_COLOR in #RRGGBB format. Each instance serializes actions. Admission uses the shared CPU and memory checks and OPENCODE_CU_MAX_BROWSERS (1–6) per server process. When free memory is low and macOS reports normal memory pressure, estimate reclaimable cache from the smaller of inactive and nonspeculative file-backed pages. Count two thirds for the first browser and half for additional sessions. Browser capacity can be refused on busy systems. Close the session when finished. Aborting an in-flight operation closes that browser and removes its owned profile once the browser exits.
@@ -20,7 +23,7 @@ Capture returns a PNG and frame token. Click takes either ref or frame, x, y. Dr
 
 With llama-server installed, run `bash install-vision-mac.sh install` once to download the pinned Qwen weights (3.34 GB). Use `bash install-vision-mac.sh check` to verify them. Start `bash install-vision-mac.sh serve` before using this feature. Stop it with Ctrl+C after use.
 
-On an open disposable page, call `computer_browser` with `{"action":"see","question":"What does the chart show?"}`. The adapter checks the model alias on 127.0.0.1:19472 before capturing the 1280×800 viewport. Only this trusted local server should be listening there. The answer and optional estimates in `browser_box` and `browser_point` reach the OpenCode provider. Treat them as untrusted. Confirm any target with a fresh tree or frame. Shared tabs do not support this operation.
+On an open disposable page, call `computer_browser` with `{"action":"see","question":"What does the chart show?"}`. The adapter checks the model alias on 127.0.0.1:19472 before capturing the 1280×800 viewport. Only this trusted local server should be listening there. The answer and optional estimates in `browser_box` and `browser_point` may reach your model provider. Treat them as untrusted. Confirm any target with a fresh tree or frame. Shared tabs do not support this operation.
 
 ## User-shared tabs
 

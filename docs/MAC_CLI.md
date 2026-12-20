@@ -1,5 +1,9 @@
 # macOS CLI and MCP compatibility
 
+Build the [macOS helpers](MCP.md#macos) first. Both the CLI and [local stdio server](MCP.md)
+run without an OpenCode installation. The `cli` argument selects the command-line path
+in the `mac-opencode` launcher.
+
 Run `./mac-opencode cli --help` or `node src/cli.js --help`. The macOS CLI uses the same server, tool schemas, target checks, countdown and stop logic as the OpenCode adapter. Each invocation closes its own sessions on exit. Use `tools` to print the schemas for the selected mode. Output is JSON except for setup diagnostics, help, interactive recovery and the MCP stream.
 
 ## Windowless checks

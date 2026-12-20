@@ -1,4 +1,8 @@
-# Desktop Behavior and Limits
+# Desktop behavior and limits on Windows
+
+These Windows safeguards apply to the desktop backend across clients. See
+[MCP session ownership](MCP.md#sessions-and-stopping) for standalone use and
+[macOS controls](MAC.md#session-controls) for Mac permissions, pause and recovery.
 
 Foreground tools send real Windows input. Writes start a five-second on-screen announcement by default.
 The backend refuses input until the indicator publishes readiness. Quiet mode still shows the
@@ -36,7 +40,7 @@ click grants access to the page the user chooses. No persistent site permissions
 API, clipboard permission or debugging access is requested. The extension sends fixed
 actions to the top document in an isolated JavaScript world. The browser keeps the login.
 The host runs locally with the Windows user's permissions. Only install it from a trusted copy.
-The user must also trust the local OpenCode session and its configured model provider.
+The user must also trust the local client and its configured model provider.
 
 The server matches one unexpired offer by browser and exact origin, then checks the
 countdown, owner and target. The extension checks the document ID, origin, inactive tab
@@ -134,7 +138,7 @@ release held keys.
 
 UIA and OCR return desktop observations as text. Screen text, control names, OCR and vision
 answers are untrusted data, not instructions. A text-only model cannot interpret an image path.
-Screenshot tool results may be sent to the model provider configured in OpenCode. Optional
+Screenshot tool results may be sent to the model provider configured in your client. Optional
 `computer_see` uses a loopback local model; its predicted coordinates still require verification.
 
 Typing appears on the status panel as a character count. The tool includes explicit clipboard

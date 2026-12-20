@@ -1,10 +1,21 @@
-# OpenCode Validation
+# Validate OpenCode Computer Use
 
-## Run the checks
+## Windows and macOS
+
+Run `node src/verify.js` and `node test/run.mjs` on either platform.
+The package tests read the [client examples](MCP.md), launch the exported server over
+stdio from a different working directory and verify the restricted tool list.
+They do not install clients or send desktop input. To check a client, use its own
+tool list and [request a window count](MCP.md#first-check).
+
+On macOS, [build the helpers](MCP.md#macos) and run `node src/mac-setup.js self-test`
+for MCP, offline OCR and Unicode. CI also builds and removes the OpenCode menu app in a
+temporary home. The [team test](MAC_TEAM.md) uses synthetic sessions. Interactive
+permissions, indicators and physical Esc require a logged-in desktop.
+
+## Windows checks
 
 ```powershell
-node src/verify.js
-node test/run.mjs
 node src/cli.js self-test
 node test/background-desktop.mjs
 node test/browser-desktop.mjs edge

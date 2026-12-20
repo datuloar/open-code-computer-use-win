@@ -1,13 +1,15 @@
-# OpenCode Adapter
+# OpenCode plugin and local MCP server
 
-This directory contains the local plugin entry, branded MCP entry, runtime instructions and
-`opencode-computer-use` skill. The Windows backend and `opencode-cu` CLI are included in this repository.
+[`mcp.js`](mcp.js) starts the Windows or macOS backend over stdio. Clients such as
+Codex, Claude Code, Cursor and VS Code can [launch it directly](../docs/MCP.md).
+Keep the full project folder on disk so the entry point can load its backend.
 
-- Users: [install, update and remove](../docs/INSTALL.md).
-- Setup agents: [installation procedure](../docs/AGENT_SETUP.md).
-- Desktop agents: [runtime skill](SKILL.md).
-- Background agents can use the [restricted workflow](BACKGROUND.md) and [MCP examples](../docs/BACKGROUND.md).
-- Maintainers: [publish the GitHub package](../docs/PUBLISHING.md) and [validate it](../docs/VALIDATION.md).
+[`plugin.js`](plugin.js) adds OpenCode instructions and session cleanup.
+Install the plugin for your operating system and restart OpenCode.
 
-Run `install-opencode.ps1` from the repository root, then restart OpenCode. Keep the full
-repository folder on disk. Copying only `plugin.js` loses its imports and the Windows backend.
+| Platform | Install | Runtime | Browser sessions |
+|---|---|---|---|
+| Windows | [PowerShell installer](../docs/INSTALL.md) | [Runtime skill](SKILL.md) and [background instructions](BACKGROUND.md) | [Browser pool](../docs/BACKGROUND.md#parallel-browsers) |
+| macOS | [Menu app](../docs/MAC_INSTALL.md) or [launcher](../docs/MAC.md) | [macOS instructions](MAC.md) | [Browser sessions](../docs/MAC_TEAM.md) |
+
+[Agent setup](../docs/AGENT_SETUP.md) · [Validation](../docs/VALIDATION.md) · [Publishing](../docs/PUBLISHING.md)

@@ -1,7 +1,7 @@
 import { webControls } from './web-controls.js';
 import { tabActions, withinOrigin, resolveLink } from './tab-policy.js';
 
-const title = 'Share this tab and same-site links with OpenCode. Switch tabs to start.';
+const title = 'Share this tab and same-site links with your agent. Switch tabs to start.';
 const host = 'win.opencode.computer_use';
 let current;
 
@@ -110,7 +110,7 @@ async function follow(s, message, candidate) {
 async function command(s, message) {
   if (s !== current) return;
   if (message.ready) {
-    badge('ON', 'One tab shared with OpenCode. Return to it or click here to stop.');
+    badge('ON', 'One tab shared with your agent. Return to it or click here to stop.');
     return;
   }
   if (message.stop) return release(s);
@@ -118,7 +118,7 @@ async function command(s, message) {
     return release(s);
   s.busy = true;
   try {
-    badge('RUN', 'OpenCode is working in a background tab. Click to stop.');
+    badge('RUN', 'Your agent is working in a background tab. Click to stop.');
     let result = await execute(s, message.task, message.until);
     if (message.task.action === 'follow' && result?.candidate)
       result = await follow(s, message, result.candidate);
@@ -159,7 +159,7 @@ chrome.action.onClicked.addListener(async tab => {
     port.onDisconnect.addListener(() => {
       const error = chrome.runtime.lastError;
       const installer = navigator.platform.startsWith('Mac') ? 'node install-tabs-mac.mjs install' : 'install-tabs.ps1';
-      release(s, error && !s.connected ? 'OpenCode host unavailable. Run ' + installer + ' and share again.' : '');
+      release(s, error && !s.connected ? 'Tab host unavailable. Run ' + installer + ' and share again.' : '');
     });
     port.onMessage.addListener(msg => {
       if (msg.ready) s.connected = true;

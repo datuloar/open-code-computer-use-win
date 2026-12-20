@@ -1,18 +1,25 @@
 # OpenCode Computer Use for Windows and macOS
 
-> MCP server, OpenCode plugin and CLI for Windows and macOS. Choose the installation guide for the host operating system.
+> Local stdio MCP server and CLI for desktop apps and browsers on Windows and macOS. OpenCode is optional. Its native plugin adds agent instructions and session cleanup.
+
+## Choose a client
+
+- [Standalone MCP](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md) for Codex, Claude Code, Cursor, VS Code and other local stdio clients. Launch node with the absolute path to opencode/mcp.js in the desktop session. Build the Swift helpers on macOS first. Skip OpenCode installers for other clients.
+- [Check the connection](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#first-check) with windows. Raw names include windows, background and indicator. OpenCode adds the computer_ prefix. Stop with indicator action stop on completion or error. Do not reuse another client's owner.
+- [Select a mode](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#choose-the-tools). OPENCODE_CU_BACKGROUND_ONLY=1 includes browsers on Windows and limits macOS to inactive native apps. For macOS browsers use the default Mac server. The Windows browser pool requires the OpenCode plugin.
+- [Releases and checksums](https://github.com/datuloar/open-code-computer-use/releases/latest) include a Windows ZIP and a macOS source tarball.
 
 ## macOS
 
+- [Browser controls](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MAC_BROWSER.md), [parallel sessions](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MAC_TEAM.md) and [CLI](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MAC_CLI.md).
 - [Install or remove the macOS app](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MAC_INSTALL.md). Extract the macOS tar.gz and run ./install-mac.sh to build locally.
 - [Permissions and modes](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MAC.md) and [macOS agent instructions](https://github.com/datuloar/open-code-computer-use/blob/main/opencode/MAC.md). Background control is the default.
 
-## Windows installation
+## OpenCode on Windows
 
 - [Setup skill](https://github.com/datuloar/open-code-computer-use/blob/main/opencode/skills/opencode-computer-use-setup/SKILL.md) for installation, updates and troubleshooting. Run node src/doctor.js with --tabs for signed-in tab support. Verify live MCP connection and browser approval separately.
 
 - [Setup for agents](https://github.com/datuloar/open-code-computer-use/blob/main/docs/AGENT_SETUP.md): install from a permanent checkout or extracted ZIP, preserve providers and verify discovery.
-- [Releases and checksums](https://github.com/datuloar/open-code-computer-use/releases/latest): use the versioned opencode-computer-use ZIP.
 - [Install, update and remove](https://github.com/datuloar/open-code-computer-use/blob/main/docs/INSTALL.md): use install-opencode.ps1 with -Mode BackgroundOnly for the restricted MCP surface or -Mode Both for all tools.
 
 ## Windows runtime

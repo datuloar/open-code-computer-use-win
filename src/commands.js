@@ -781,7 +781,7 @@ export const COMMANDS = [
   {
     name: 'mcp',
     args: '',
-    summary: 'serve OpenCode desktop tools over MCP stdio',
+    summary: 'serve local desktop tools over MCP stdio',
     run: runMcp,
   },
   {
@@ -806,7 +806,9 @@ export function renderHelp() {
   const rows = COMMANDS.map(
     (command, index) => `${lines[index]}${' '.repeat(width - lines[index].length + 4)}${command.summary}`,
   );
-  return `opencode-cu — computer use for agents (Windows)
+  return `opencode-cu — Windows commands for OpenCode Computer Use
+
+For macOS commands, run node src/cli.js --help on a Mac. See docs/MCP.md for other clients.
 
 ${rows.join('\n')}
 

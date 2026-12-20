@@ -29,11 +29,7 @@ async function repairStrandedCursor() {
 }
 
 function refuseOffWindows() {
-  fail(
-    `this toolkit is Windows only (running on ${process.platform}).\n` +
-      'The indicator, SendInput and cursor handling have no verified equivalent here, and a\n' +
-      'command that silently does nothing is worse than this message.',
-  );
+  fail(`desktop control requires Windows or macOS (running on ${process.platform}).`);
 }
 
 async function main(argv) {

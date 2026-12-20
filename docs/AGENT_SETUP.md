@@ -1,10 +1,14 @@
 # Set Up OpenCode Computer Use as an Agent
 
-Use these steps when the user asks you to install this repository into OpenCode. This is setup
-guidance. See the [setup skill](../opencode/skills/opencode-computer-use-setup/SKILL.md)
-for diagnosis and [runtime skill](../opencode/SKILL.md) for desktop operation.
+Identify the client and the computer that will run the server before changing settings.
 
-## Installation procedure
+| Target | Setup and verification |
+|---|---|
+| Codex, Claude Code, Cursor, VS Code or another local MCP client | Follow [standalone MCP setup](MCP.md) on Windows or macOS. Leave OpenCode configuration alone. |
+| OpenCode on macOS | Use the [menu app](MAC_INSTALL.md) or [process-local launcher](MAC.md). Follow [macOS runtime instructions](../opencode/MAC.md). |
+| OpenCode on Windows | Follow the procedure below. See the [setup skill](../opencode/skills/opencode-computer-use-setup/SKILL.md) for diagnosis and [runtime skill](../opencode/SKILL.md) for desktop operation. |
+
+## Windows installation procedure for OpenCode
 
 1. Read the repository's [AGENTS.md](../AGENTS.md) and [installation guide](INSTALL.md).
 2. Confirm that you are on Windows outside WSL. Locate the permanent repository folder,

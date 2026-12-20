@@ -1,5 +1,10 @@
 # Parallel browser activity on macOS
 
+In [standalone MCP clients](MCP.md#sessions-and-stopping), use `session` and `browser`
+in the default Mac mode. Open a session for each task and include its token in every
+related call. Close the browser, then close the session. OpenCode prefixes these tool
+names with `computer_`.
+
 Disposable browser sessions share a compact activity board in the upper right. Each row has a stable letter from A through F, a color, an independent countdown and an action label. The first active row owns the common header and Esc hint. Rows compact when sessions close. The board ignores mouse input and does not activate the browser.
 
 The board consists of adjoining nonactivating panels. Each helper checks visibility for its own row and uses a separate lifetime lock and private pipe. Losing one helper cannot acknowledge another agent's countdown. Closing one browser releases its row. Esc pauses the group and requests a decision. A confirmed Stop blocks further control until manual recovery. A shared tab or native target instead requires exclusive ownership.

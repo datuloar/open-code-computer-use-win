@@ -2,7 +2,8 @@
 
 The maintained repository is [datuloar/open-code-computer-use](https://github.com/datuloar/open-code-computer-use).
 It includes source, English documentation, tests, MIT license and GitHub Actions workflows.
-The CLI is `opencode-cu`, and the package root exports the native OpenCode plugin. Keep OpenCode releases in this repository.
+Both archives ship the standalone [MCP server](MCP.md), the `opencode-cu` CLI and the native
+OpenCode plugin. Keep Windows and macOS releases in this repository.
 
 ## Publish a fork or a clean export
 
@@ -12,7 +13,7 @@ license or gitignore. In PowerShell, open this exported folder and run:
 ```powershell
 git init -b main
 git add .
-git commit -m 'Add OpenCode computer use for Windows'
+git commit -m 'Add computer use for Windows and macOS'
 $repositoryUrl = Read-Host 'Paste the HTTPS clone URL of your new GitHub repository'
 git remote add origin $repositoryUrl
 git push -u origin main
@@ -23,8 +24,8 @@ into this project, a config file or a public issue. If using the GitHub web uplo
 upload the contents of this folder, including `.github`, `.gitignore` and `.gitattributes`.
 
 The package contains `PACKAGE-MANIFEST.json` with relative filenames and checksums. It proves
-which files were exported; it contains no user configuration. The release ZIP checksum travels
-beside the ZIP. Neither checksum is a publisher signature.
+which files were exported and contains no user configuration. `SHA256SUMS.txt` covers the
+Windows ZIP and macOS tarball. Checksums verify integrity. They do not establish publisher identity.
 
 ## Run the checks
 

@@ -1,10 +1,12 @@
 # Agent Instructions for OpenCode Computer Use
 
-This repository distributes a Windows backend, CLI, MCP server and native OpenCode plugin.
-For installing it for a user, follow [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md).
-For operating the desktop, read [opencode/SKILL.md](opencode/SKILL.md).
-For concurrent work, use [background actions](docs/BACKGROUND.md) and
-[background instructions](opencode/BACKGROUND.md). The [agent index](llms.txt) links the entry points.
+This repository provides a local stdio MCP server and CLI for Windows and macOS.
+The native OpenCode plugin adds session cleanup and agent instructions.
+For [other MCP clients](docs/MCP.md), configure the local command and stop control explicitly.
+For OpenCode, choose the [Windows installer](docs/AGENT_SETUP.md) or [macOS setup](docs/MAC_INSTALL.md).
+Read the runtime instructions for [Windows](opencode/SKILL.md) or [macOS](opencode/MAC.md).
+For concurrent work, use the [Windows browser pool](docs/BACKGROUND.md#parallel-browsers)
+or [macOS browser sessions](docs/MAC_TEAM.md). The [agent index](llms.txt) links the entry points.
 
 ## Project map
 
@@ -12,7 +14,9 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
 |---|---|
 | `install-opencode.ps1`, `src/install-opencode.js` | Configuration merge, backup, rollback and removal |
 | `opencode/plugin.js`, `src/opencode.js` | Native hooks and session cleanup |
-| `opencode/mcp.js`, `src/mcp.js` | Branded entry and shared MCP tool table |
+| `opencode/mcp.js`, `src/mcp.js`, `src/macos.js` | Local stdio entry and Windows and macOS tool dispatch |
+| `install-mac.sh`, `mac-opencode`, `src/mac-setup.js`, `src/mac-cli.js` | macOS menu app, OpenCode launcher, setup and CLI |
+| `backends/macos/`, `src/mac-browser.js`, `src/mac-hooks.js` | Swift helpers, browser sessions and macOS plugin hooks |
 | `src/commands.js`, `src/cli.js` | Single CLI command table, validation and entry point |
 | `src/background.js`, `backends/csharp/Background*.cs`, `WindowMessages.cs` | Bound inactive windows, UIA actions and window-local input |
 | `src/settings.js` | Countdown default and duration validation |
@@ -99,7 +103,8 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
 ## Verification
 
 Run `node src/verify.js` and `node test/run.mjs` after relevant changes. The unit runner imports
-tests in process.
+tests in process. The [validation guide](docs/VALIDATION.md) covers standalone MCP and macOS.
+The interactive fixtures below use Windows.
 
 Run `node test/background-desktop.mjs` for two covered windows. Run
 `node test/browser-desktop.mjs edge` and `node test/browser-desktop.mjs chrome` separately

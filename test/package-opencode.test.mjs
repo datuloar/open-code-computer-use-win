@@ -1,5 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -37,7 +38,7 @@ test('GitHub export contains a complete portable English repository and passes t
   const inventory = JSON.parse(readFileSync(result.manifest, 'utf8')).files;
   assert.ok(inventory.some((file) => file.path === '.github/workflows/release.yml'));
   assert.ok(inventory.some((file) => file.path === 'test/opencode-fixture-guard.js'));
-  const guides = ['AGENT_SETUP', 'BACKGROUND', 'INSTALL', 'MAC', 'MAC_BROWSER', 'MAC_CLI', 'MAC_INSTALL', 'MAC_TEAM', 'MAC_VISION', 'PUBLISHING', 'SAFETY', 'VALIDATION'];
+  const guides = ['AGENT_SETUP', 'BACKGROUND', 'INSTALL', 'MAC', 'MAC_BROWSER', 'MAC_CLI', 'MAC_INSTALL', 'MAC_TEAM', 'MAC_VISION', 'MCP', 'PUBLISHING', 'SAFETY', 'VALIDATION'];
   assert.deepEqual(inventory.map(file => file.path).filter(path => path.startsWith('docs/')),
     guides.map(name => `docs/${name}.md`));
   assert.ok(!inventory.some(file => file.path.startsWith('packaging/') || /\.(gif|png|zip)$/i.test(file.path)));
@@ -57,6 +58,38 @@ test('GitHub export contains a complete portable English repository and passes t
   assert.match(readme, /\]\(https:\/\/github\.com\/[^)]+\/docs\/browser-paint\.gif\)/);
   assert.match(readme, /^opencode-cu background <action>/m);
   assert.ok(!existsSync(join(result.directory, 'opencode.json')));
+});
+
+test('standalone MCP examples start the packaged server with only background tools', () => {
+  const parent = fixture();
+  const { directory, version } = buildOpenCodePackage({ outputDir: join(parent, 'MCP client') });
+  const guide = readFileSync(join(directory, 'docs/MCP.md'), 'utf8');
+  const configs = [...guide.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
+  const client = configs.find(config => config.mcpServers).mcpServers.computer;
+  assert.deepEqual(configs.find(config => config.servers).servers.computer, { type: 'stdio', ...client });
+  assert.equal(client.command, 'node');
+  assert.deepEqual(client.env, { OPENCODE_CU_BACKGROUND_ONLY: '1' });
+  assert.deepEqual(client.args, ['C:/Tools/opencode-computer-use/opencode/mcp.js']);
+  assert.ok(guide.includes(`args = ${JSON.stringify(client.args)}`));
+  assert.ok(guide.includes(`--transport stdio computer -- node "${client.args[0]}"`));
+  const script = join(directory, client.args[0].slice('C:/Tools/opencode-computer-use/'.length));
+  const input = [
+    { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'check', version } } },
+    { method: 'notifications/initialized' },
+    { id: 2, method: 'tools/list' },
+  ].map(message => JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n').join('');
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^OPENCODE_CU_/i.test(key)));
+  const child = spawnSync(process.execPath, [script], { input, cwd: parent, env: { ...env, ...client.env },
+    encoding: 'utf8', timeout: 15000, windowsHide: true });
+  assert.equal(child.status, 0, child.stderr);
+  const replies = child.stdout.trim().split(/\r?\n/).map(line => JSON.parse(line));
+  assert.equal(replies.length, 2);
+  assert.equal(replies.find(reply => reply.id === 1).result.serverInfo.version, version);
+  const tools = replies.find(reply => reply.id === 2).result.tools;
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ['background', 'indicator', 'windows']);
+  assert.deepEqual(tools.find(tool => tool.name === 'indicator').inputSchema.properties.action.enum, ['stop']);
+  const actions = tools.find(tool => tool.name === 'background').inputSchema.properties.action.enum;
+  assert.equal(actions.includes('edge'), process.platform !== 'darwin');
 });
 
 test('package export preserves existing paths and rejects invalid destinations or GitHub metadata', () => {

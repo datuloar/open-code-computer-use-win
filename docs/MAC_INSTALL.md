@@ -1,4 +1,7 @@
-# Optional macOS menu app
+# Optional macOS menu app for OpenCode
+
+For another client, follow the [standalone MCP instructions](MCP.md#macos).
+They use the same helpers without registering a plugin in OpenCode.
 
 Use macOS 14.2 or newer. Install Node.js 18+ and OpenCode. The app expects Node in Homebrew or /usr/local/bin and looks for OpenCode there or in ~/.opencode/bin. Set up your provider in OpenCode. The menu app manages integration, while the actual tasks run inside OpenCode.
 

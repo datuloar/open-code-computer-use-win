@@ -4,48 +4,73 @@
 [![GitHub release](https://img.shields.io/github/v/release/datuloar/open-code-computer-use?label=release)](https://github.com/datuloar/open-code-computer-use/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 
-A native OpenCode plugin, MCP server and CLI for desktop automation on Windows and macOS.
-**Keep typing in one app while OpenCode works in another.** The agent can inspect a covered
-window, edit fields, activate controls and verify the result without sending global input.
-For web tasks you can [share one signed-in Chrome or Edge tab](#use-a-signed-in-tab)
-or [open an isolated browser](#browse-without-taking-the-desktop).
+**Keep typing while your agent works in another app.** On Windows and macOS, an agent can
+read controls in an inactive window, edit a field and check the result. For web tasks, it
+can open an isolated browser or work in one Chrome or Edge tab you explicitly share.
 
-[Windows setup](#windows) · [macOS setup](#macos) ·
-[Downloads](https://github.com/datuloar/open-code-computer-use/releases/latest) ·
-[Russian guide](https://github.com/datuloar/open-code-computer-use/blob/main/docs/README.ru.md) ·
-[Agent setup](docs/AGENT_SETUP.md) · [Diagnostics](docs/INSTALL.md#confirm-the-connection) · [MCP examples](docs/BACKGROUND.md) · [llms.txt](llms.txt)
+Connect the local **MCP server** to [Codex](docs/MCP.md#codex), [Claude Code](docs/MCP.md#claude-code),
+[Cursor](docs/MCP.md#cursor), [VS Code](docs/MCP.md#vs-code) or another client that runs
+stdio servers. **OpenCode is optional.** Its native plugin adds instructions and automatic
+session cleanup. You can also run the [CLI](#cli-reference) directly.
+
+[Download](https://github.com/datuloar/open-code-computer-use/releases/latest) ·
+[MCP setup](docs/MCP.md) · [OpenCode on Windows](#windows) · [OpenCode on macOS](#macos) ·
+[Russian guide](https://github.com/datuloar/open-code-computer-use/blob/main/docs/README.ru.md) · [llms.txt](llms.txt)
 
 ![Two moving cursors labelled A in Edge and B in Chrome paint a sunset together on one canvas.](docs/browser-paint.gif)
 
-**Two agents paint together.** This animation follows 24 recorded strokes from two
+**Two agents paint together.** This Windows demo replays 24 recorded strokes from two
 scripted browser sessions. [Run the demo](#two-agents-on-one-canvas) ·
 [See six sessions on one bar](#run-independent-web-tasks-together)
 
-> **Try this in OpenCode**
+> **Try this with your agent**
 > In the inactive Draft editor, append “Reviewed” to the Notes field. Keep my current
 > window focused. Read the field back and stop. If background input fails, tell me.
 
-For native apps, keep the target open on the primary monitor. It can be completely covered.
-Work in another process. Minimized windows, games and elevated apps may be unavailable.
-An app can still open a dialog or request focus.
+Background actions depend on the controls an app exposes. Keep the target open and
+inactive. An app can still open a dialog or request focus. Window titles, field values
+and images may reach your model provider.
 
 ## Install
 
+Download the Windows ZIP or macOS source archive from [Releases](https://github.com/datuloar/open-code-computer-use/releases/latest).
+Both use Node.js 18+ and run in your local desktop session. Choose one connection method.
+
+| Connection | Windows | macOS 14.2+ |
+|---|---|---|
+| Local MCP client | [Point the client at `opencode/mcp.js`](docs/MCP.md#windows) | [Build the Swift helpers first](docs/MCP.md#macos) |
+| Native OpenCode plugin | [Run `install-opencode.ps1`](#windows) | [Build the menu app or use the launcher](#macos) |
+| Terminal or scripts | [Windows commands](#cli-reference) | [macOS commands and batches](docs/MAC_CLI.md) |
+
+### Working with other MCP clients
+
+The client launches `node` with the absolute path to `opencode/mcp.js` as its only argument.
+Start with `OPENCODE_CU_BACKGROUND_ONLY=1` and ask for a window list. The server exposes
+`windows`, `background` and `indicator` in this mode. On macOS this setting limits work to
+native apps. For browser tools on Mac, use the [default macOS mode](docs/MCP.md#choose-the-tools).
+End each task with `indicator` and `{"action":"stop"}`.
+
+[Client configurations and a first check](docs/MCP.md) cover paths, permissions,
+tool names and session limits. Skip the OpenCode installers for this setup.
+
 ### macOS
 
-Use macOS 14.2 or newer, Xcode Command Line Tools, Node.js 18+ and OpenCode.
-Download the `-macos.tar.gz` source archive from [Releases](https://github.com/datuloar/open-code-computer-use/releases/latest).
-Extract it, open Terminal in the extracted folder and run `./install-mac.sh`.
-This builds the menu app locally in `~/Applications` and connects it to OpenCode.
-Restart OpenCode. Background control is the default.
+For **OpenCode**, install Xcode Command Line Tools and open Terminal in the extracted
+`opencode-computer-use` folder. Run `./install-mac.sh` to build the menu app in
+`~/Applications` and connect it to OpenCode. Then restart OpenCode. For a single launch, follow
+[the launcher instructions](docs/MAC.md#setup).
 
-[Permissions and session controls](docs/MAC.md) · [Menu app and removal](docs/MAC_INSTALL.md) · [macOS CLI](docs/MAC_CLI.md)
+The default mode uses Accessibility for inactive apps. Grant **Mac Window Control**
+access for native apps. An isolated Chrome, Edge or Chromium profile can run without
+that permission. Each browser gets a letter on the activity board. Hold Esc to pause,
+then choose Continue or Stop. [Permissions and session controls](docs/MAC.md#session-controls)
 
-The remaining instructions on this page cover Windows.
+[Browser and shared tabs](docs/MAC_BROWSER.md) · [Parallel sessions](docs/MAC_TEAM.md) ·
+[Capture and OCR](docs/MAC_VISION.md) · [Menu app and removal](docs/MAC_INSTALL.md)
 
 ### Windows
 
-Use native Windows PowerShell 5.1, Node.js 18+ and OpenCode with a tool-capable model.
+For **OpenCode**, use Windows PowerShell 5.1 and a model that supports tool calls.
 No npm install, driver, administrator account or .NET SDK is required for ordinary apps.
 
 **Choose how much control to give OpenCode.**
@@ -96,17 +121,16 @@ Preserve my model, providers and other MCP servers. Run node src/doctor.js and c
 computer connection and both skills. Verify with a window list only. Do not send desktop input.
 ```
 
-For other MCP clients, use `node` with the absolute path to `opencode/mcp.js` over stdio.
-Set `OPENCODE_CU_BACKGROUND_ONLY=1` in the server environment to publish only background tools.
-The native OpenCode plugin adds session cleanup and guidance. Standalone clients must stop
-the indicator explicitly.
-
 </details>
 
 ## Use a signed-in tab
 
-The optional extension lets OpenCode work on the page you already have open. Your login
-stays in Chrome or Edge. It works in both installer modes.
+The following examples use OpenCode tool names on **Windows**. For a different client,
+see the [MCP tool names](docs/MCP.md#first-check). On Mac, follow the
+[macOS browser guide](docs/MAC_BROWSER.md).
+
+The optional extension lets your agent work on a page you already have open. Your login
+stays in Chrome or Edge. It works in both Windows installer modes.
 
 1. In the permanent installation folder, register the local tab host once.
 
@@ -118,19 +142,19 @@ stays in Chrome or Edge. It works in both installer modes.
    **Load unpacked** and select the `src\extension` folder printed by the script.
    Pin **OpenCode Computer Use**. Repeat this step in each browser you use.
 3. Click the extension on the page you want to share. Switch to a different tab in that
-   window. When the badge says **ON**, give OpenCode the site origin and the task.
+   window. When the badge says **ON**, give your agent the site origin and the task.
 
 > In my shared Chrome tab on https://books.toscrape.com, follow Travel, then open
 > It's Only the Himalayas. Read the heading, verify it and stop.
 
-OpenCode can follow several links on one grant. Links marked `target="_blank"` and supported
+Your agent can follow several links on one grant. Links marked `target="_blank"` and supported
 JavaScript links **replace the page in the shared tab**. There is no new tab to activate.
 Save unfinished work first. The scheme, hostname and port must stay the same. If the
-destination requires running a custom handler, OpenCode stops. [Examples and limits](docs/BACKGROUND.md#follow-links-without-sharing-again)
+destination requires running a custom handler, the agent stops. [Examples and limits](docs/BACKGROUND.md#follow-links-without-sharing-again)
 If you updated the extension, click **Reload** on its browser card before trying this.
 
 Return to the shared tab or click the extension again to stop. The last page stays open.
-OpenCode sees page labels and requested field values. Share only a page you trust with
+The agent sees page labels and requested field values. Share only a page you trust with
 your model provider. [Shared tab actions and limits](docs/BACKGROUND.md#share-a-signed-in-tab)
 
 ## Browse without taking the desktop
@@ -138,7 +162,7 @@ your model provider. [Shared tab actions and limits](docs/BACKGROUND.md#share-a-
 > Open https://example.org/ in isolated Edge. Read the heading, verify it and stop.
 > Leave my tabs and clipboard alone.
 
-Use the installed Chrome or Edge with the MCP server in either mode. This example starts a
+On Windows, both modes support an installed Chrome or Edge. This example starts a
 headless browser after the visible countdown.
 
 ```json
@@ -164,7 +188,11 @@ Chromium windows bound by PID remain read-only. See [browser calls and limitatio
 The two previews from this local test sit side by side here. On your desktop
 they appear in opposite bottom corners.
 
-One OpenCode server supports up to six isolated Chrome or Edge sessions. A single
+The Windows plugin supports up to six isolated Chrome or Edge sessions per OpenCode server.
+A [standalone Windows MCP server](docs/MCP.md#sessions-and-stopping) handles one active target.
+For Mac, see [parallel browser sessions](docs/MAC_TEAM.md).
+
+In OpenCode on Windows, a single
 bar shows agent labels, countdowns and actions. Use `computer_background` with
 `{"action":"capacity","jobs":7}` before delegating seven independent jobs. Use
 `recommended` for the number of new sessions and `{"action":"sessions"}` for progress.
@@ -185,6 +213,9 @@ then open the local address printed in the terminal. [How the demo works](docs/B
 ## Work in a background Windows app
 
 ![Three states of the OpenCode background indicator showing the app, countdown and ESC stop](docs/background-indicator.png)
+
+Keep the target on the primary monitor, in a different process from your active app.
+Another window can cover it. Minimized windows, games and elevated apps may be unavailable.
 
 1. `computer_windows` finds the app. `computer_background` with `action: "bind"` and its PID
    returns a window token and a numbered tree of controls.
@@ -207,7 +238,7 @@ See the [action reference and compatibility limits](docs/BACKGROUND.md).
 
 ## Use the foreground tools
 
-Choose `Both` when the task needs the real desktop. Foreground input moves the pointer
+On Windows, choose `Both` when the task needs the real desktop. Foreground input moves the pointer
 or types into the focused control. Leave the keyboard and mouse to the agent during those steps.
 
 | Task | OpenCode tools |
@@ -224,7 +255,7 @@ independent. Review [privacy, targeting and stop behavior](docs/SAFETY.md) befor
 
 ## For developers and agents
 
-- [Installation procedure](docs/AGENT_SETUP.md) and [runtime skill](opencode/SKILL.md)
+- [MCP clients](docs/MCP.md), [OpenCode setup](docs/AGENT_SETUP.md) and runtime instructions for [Windows](opencode/SKILL.md) and [macOS](opencode/MAC.md)
 - [Repository map and contribution rules](AGENTS.md) and [agent index](llms.txt)
 - [Test guide](docs/VALIDATION.md) and [release process](docs/PUBLISHING.md)
 - [Report an issue](https://github.com/datuloar/open-code-computer-use/issues). Include the version and action. Remove private window titles, screenshots and secrets.
@@ -239,8 +270,11 @@ isolated Windows fixtures and OpenCode integration tests.
 
 ## CLI reference
 
+Run `node src/cli.js --help` on either platform. The CLI works independently of OpenCode.
+See [macOS commands and batch input](docs/MAC_CLI.md) for the Mac syntax.
+
 <details>
-<summary>Show all commands</summary>
+<summary>Show Windows commands</summary>
 
 Use `.\bin\opencode-cu.cmd <command>` or `node src/cli.js <command>`.
 The release builder generates this list from `src/commands.js`.

@@ -1,4 +1,7 @@
-# Work in the background
+# Work in the background on Windows
+
+Examples use OpenCode names. See [standalone MCP clients](MCP.md#first-check) for tool names and cleanup.
+On macOS, use [Accessibility](MAC.md) or a [browser session](MAC_BROWSER.md).
 
 For web work [share a signed-in tab](#share-a-signed-in-tab) or use [isolated Chrome or Edge](#isolated-chrome-and-edge).
 For a native app leave the target open on the

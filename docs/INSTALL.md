@@ -1,7 +1,8 @@
-# Install OpenCode Computer Use
+# Install the OpenCode plugin on Windows
 
-Install the plugin from a Git clone or release ZIP and keep that folder on disk. The installer
-registers local files in OpenCode; there is no package registry step.
+For [other MCP clients on Windows or macOS](MCP.md), register the local server directly.
+For [OpenCode on macOS](MAC_INSTALL.md), use the Mac source archive.
+On Windows, install the plugin from a Git clone or release ZIP and keep that folder on disk.
 
 ## Requirements
 
@@ -85,10 +86,8 @@ Use `-Mode Both` for foreground and background tools. Installing without `-Mode`
 current setting and defaults to Both on a fresh install. This choice applies to the installed
 MCP server. It does not sandbox OpenCode or change other tools.
 
-For a standalone MCP client, register `node` and the absolute path to `opencode/mcp.js`
-as a local stdio command. Set `OPENCODE_CU_BACKGROUND_ONLY` to the string `1` in the server
-environment to restrict its tools. Leave it unset or use `0` for both modes. Standalone
-clients use unprefixed tool names and must manage indicator cleanup themselves.
+For [standalone MCP clients](MCP.md#configure-your-client), use the client's own configuration.
+The OpenCode plugin supplies automatic cleanup and Windows session routing.
 
 ## Confirm the connection
 

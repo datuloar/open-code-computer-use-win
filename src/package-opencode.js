@@ -15,7 +15,7 @@ const rootFiles = ['install-mac.sh','uninstall-mac.sh','package-mac.sh','backend
 const adapterFiles = ['MAC.md', 'plugin.js', 'mcp.js', 'SKILL.md', 'INSTRUCTIONS.md', 'BACKGROUND.md', 'DESIGN.md',
   'skills/opencode-computer-use-setup/SKILL.md'];
 const documents = ['docs/MAC_TEAM.md','docs/MAC_INSTALL.md','docs/MAC_CLI.md','docs/MAC.md','docs/MAC_BROWSER.md','docs/MAC_VISION.md','README.md', 'AGENTS.md', 'opencode/README.md', 'docs/INSTALL.md', 'docs/AGENT_SETUP.md',
-  'docs/BACKGROUND.md', 'docs/SAFETY.md', 'docs/PUBLISHING.md', 'docs/VALIDATION.md'];
+  'docs/BACKGROUND.md', 'docs/MCP.md', 'docs/SAFETY.md', 'docs/PUBLISHING.md', 'docs/VALIDATION.md'];
 const manifestName = 'PACKAGE-MANIFEST.json';
 const checksum = (data) => createHash('sha256').update(data).digest('hex');
 

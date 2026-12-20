@@ -1,5 +1,9 @@
 # OpenCode Computer Use on macOS
 
+For [Codex, Claude Code, Cursor, VS Code or other local MCP clients](MCP.md#macos),
+build the helpers and register `opencode/mcp.js` directly. The [CLI](MAC_CLI.md) also
+works without OpenCode. The launcher and menu app below are for OpenCode users.
+
 ## Choose a launch mode
 
 See the [menu app and installation guide](MAC_INSTALL.md) for a persistent connection, or use the process-local launcher below. Run `./mac-opencode doctor` and `./mac-opencode self-test` to check the current installation.
