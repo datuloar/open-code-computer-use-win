@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.macwindowcontrol.desktop</string>
+<key>CFBundleName</key><string>Mac Window Control</string>
+<key>CFBundleDisplayName</key><string>Mac Window Control</string>
+<key>CFBundleExecutable</key><string>MacWindowControl</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>LSUIElement</key><true/>
+<key>NSAccessibilityUsageDescription</key><string>Чтение окон и управление фоновыми элементами по командам из Codex.</string>
+</dict></plist>

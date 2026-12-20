@@ -47,8 +47,8 @@ class TabChannel {
 }
 
 export class TabSession extends BrowserSession {
-  constructor(name, url, owner) {
-    super(name, owner, new TabChannel(name, url));
+  constructor(name, url, owner, gate) {
+    super(name, owner, new TabChannel(name, url), gate);
   }
 
   async start(signal) {

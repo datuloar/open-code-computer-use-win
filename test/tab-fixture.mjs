@@ -1,17 +1,34 @@
 import assert from 'node:assert/strict';
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { root, sleep } from '../src/backend.js';
+import { MacPipe } from '../src/mac-browser.js';
 import { ChromiumPipe } from '../src/chromium-pipe.js';
 import { extensionId, offeredTab } from '../src/tab-protocol.js';
 
-class ExtensionFixture extends ChromiumPipe {
+class ExtensionFixture extends (process.platform === 'darwin' ? MacPipe : ChromiumPipe) {
+  executable() {
+    if (this.engine === 'edge' && process.env.OCU_TEST_EDGE_APP)
+      return join(process.env.OCU_TEST_EDGE_APP, 'Contents/MacOS/Microsoft Edge');
+    return super.executable();
+  }
+
   launchOptions() {
+    if (process.platform === 'darwin') {
+      const file = 'win.opencode.computer_use.json';
+      const folder = join(this.profile, 'NativeMessagingHosts');
+      mkdirSync(folder, {mode:0o700});
+      const vendor = this.engine === 'chrome' ? 'Google/Chrome' : 'Microsoft Edge';
+      copyFileSync(join(homedir(), 'Library/Application Support', vendor, 'NativeMessagingHosts', file), join(folder, file));
+    }
     return ['--enable-unsafe-extension-debugging', ...super.launchOptions().filter(x => x !== '--disable-extensions')];
   }
 }
 
 export function tabFixture(app, beforeSwitch) {
   const b = new ExtensionFixture();
+  b.engine = app;
   async function until(test, label) {
     const end = Date.now() + 15000;
     while (Date.now() < end) {
@@ -44,9 +61,13 @@ export function tabFixture(app, beforeSwitch) {
     await until(async () => await badge() === 'WAIT', 'toolbar grant');
     if (beforeSwitch) await beforeSwitch(origin);
     await activate(front);
-    await until(async () => await badge() === 'ON', 'armed native host');
+    await until(async () => {
+      const status = await badge();
+      if (status === '!') throw Error(await evaluate(workerId, 'chrome.action.getTitle({})'));
+      return status === 'ON';
+    }, 'armed native host');
     await evaluate(workerId, 'globalThis.fixtureActivations=0;globalThis.fixtureCreated=0');
-    assert(await read('document.hidden && !document.hasFocus()'));
+    await until(() => read('document.hidden && !document.hasFocus()'), 'inactive shared document');
     await read('window.fixtureFocus = 0;document.addEventListener("visibilitychange",()=>{if(!document.hidden)window.fixtureFocus++})');
     assert(offeredTab(app, origin));
     return { targetId, read, origin };

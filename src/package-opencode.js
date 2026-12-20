@@ -6,12 +6,15 @@ import { COMMANDS } from './commands.js';
 
 const sourceRoot = fileURLToPath(new URL('..', import.meta.url));
 const directories = ['src', 'backends', 'bin', 'test'];
-const rootFiles = ['LICENSE', 'llms.txt', 'install-opencode.ps1', 'install-vision.ps1', 'package-opencode.ps1',
-  'install-tabs.ps1', 'src/extension/manifest.json', '.gitattributes', '.gitignore',
+const rootFiles = ['install-mac.sh','uninstall-mac.sh','package-mac.sh','backends/macos/Menu.plist',
+  'backends/macos/menu.swift','backends/macos/build-menu.sh',
+  'Resume Mac.command', 'Mac Permissions.command', 'backends/macos/input.swift','backends/macos/vision.swift','backends/macos/build-tools.sh',
+  'OpenCode Mac.command', 'mac-opencode', 'backends/macos/confirm.swift', 'backends/macos/main.swift', 'backends/macos/build.sh', 'backends/macos/launcher.sh', 'backends/macos/Info.plist', 'LICENSE', 'llms.txt', 'install-opencode.ps1', 'install-vision.ps1', 'package-opencode.ps1',
+  'install-vision-mac.sh', 'test/mac-fixture.swift', 'install-tabs-mac.mjs', 'backends/macos/preview.swift', 'backends/macos/foreground.swift', 'install-tabs.ps1', 'src/extension/manifest.json', '.gitattributes', '.gitignore',
   '.github/workflows/ci.yml', '.github/workflows/release.yml'];
-const adapterFiles = ['plugin.js', 'mcp.js', 'SKILL.md', 'INSTRUCTIONS.md', 'BACKGROUND.md', 'DESIGN.md',
+const adapterFiles = ['MAC.md', 'plugin.js', 'mcp.js', 'SKILL.md', 'INSTRUCTIONS.md', 'BACKGROUND.md', 'DESIGN.md',
   'skills/opencode-computer-use-setup/SKILL.md'];
-const documents = ['README.md', 'AGENTS.md', 'opencode/README.md', 'docs/INSTALL.md', 'docs/AGENT_SETUP.md',
+const documents = ['docs/MAC_TEAM.md','docs/MAC_INSTALL.md','docs/MAC_CLI.md','docs/MAC.md','docs/MAC_BROWSER.md','docs/MAC_VISION.md','README.md', 'AGENTS.md', 'opencode/README.md', 'docs/INSTALL.md', 'docs/AGENT_SETUP.md',
   'docs/BACKGROUND.md', 'docs/SAFETY.md', 'docs/PUBLISHING.md', 'docs/VALIDATION.md'];
 const manifestName = 'PACKAGE-MANIFEST.json';
 const checksum = (data) => createHash('sha256').update(data).digest('hex');
@@ -109,7 +112,8 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
   for (const [path, data] of files) {
     const target = join(directory, path);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, data);
+    const executable = path === 'mac-opencode' || /\.(?:command|sh)$/.test(path);
+    writeFileSync(target, data, {mode:executable ? 0o755 : 0o644});
   }
   writeFileSync(join(directory, manifestName), `${JSON.stringify({ schemaVersion: 1, name: 'opencode-computer-use', version: manifest.version,
     generatedAt: new Date().toISOString(), ...(repository ? { repository } : {}), files: inventory }, null, 2)}\n`);

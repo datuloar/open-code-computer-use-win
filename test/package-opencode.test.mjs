@@ -37,7 +37,7 @@ test('GitHub export contains a complete portable English repository and passes t
   const inventory = JSON.parse(readFileSync(result.manifest, 'utf8')).files;
   assert.ok(inventory.some((file) => file.path === '.github/workflows/release.yml'));
   assert.ok(inventory.some((file) => file.path === 'test/opencode-fixture-guard.js'));
-  const guides = ['AGENT_SETUP', 'BACKGROUND', 'INSTALL', 'PUBLISHING', 'SAFETY', 'VALIDATION'];
+  const guides = ['AGENT_SETUP', 'BACKGROUND', 'INSTALL', 'MAC', 'MAC_BROWSER', 'MAC_CLI', 'MAC_INSTALL', 'MAC_TEAM', 'MAC_VISION', 'PUBLISHING', 'SAFETY', 'VALIDATION'];
   assert.deepEqual(inventory.map(file => file.path).filter(path => path.startsWith('docs/')),
     guides.map(name => `docs/${name}.md`));
   assert.ok(!inventory.some(file => file.path.startsWith('packaging/') || /\.(gif|png|zip)$/i.test(file.path)));
@@ -113,7 +113,7 @@ test('a fresh exported copy installs, repeats and uninstalls from a path with sp
   const nativeConfig = {};
   await hooks.config(nativeConfig);
   assert.equal(nativeConfig.mcp.computer.command[1], join(result.directory, 'opencode/mcp.js'));
-  assert.ok(nativeConfig.instructions.includes(join(result.directory, 'opencode/INSTRUCTIONS.md')));
+  assert.ok(nativeConfig.instructions.includes(join(result.directory, process.platform === 'darwin' ? 'opencode/MAC.md' : 'opencode/INSTRUCTIONS.md')));
   await hooks.dispose();
   const { installOpenCode, parseConfig } = await import(pathToFileURL(join(result.directory, 'src/install-opencode.js')).href);
   const configDir = join(parent, 'fresh config');

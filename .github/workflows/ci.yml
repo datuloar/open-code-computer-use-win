@@ -27,3 +27,26 @@ jobs:
           path: |
             dist/ci/*.zip
             dist/ci/SHA256SUMS.txt
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build macOS helpers
+        run: |
+          bash backends/macos/build-tools.sh
+          bash backends/macos/build.sh
+      - name: Verify contract and headless tests
+        run: |
+          export TMPDIR="$(cd "$TMPDIR" && pwd -P)"
+          node src/verify.js
+          node test/run.mjs
+          node test/mac-pause.mjs --headless
+          node test/mac-team.mjs
+          node test/mac-setup.mjs
+          node test/mac-labels.mjs
+          node test/mac-hooks.mjs
+          backends/macos/foreground --test-text

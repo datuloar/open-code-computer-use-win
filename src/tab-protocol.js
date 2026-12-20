@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ToolError } from './tool-error.js';
 
 export const extensionId = 'lgeocikafnbhilelkmhhjobhihmnklbi';
 export const slotTime = 120000;
-export const channelName = nonce => '\\\\.\\pipe\\opencode-cu-tabs-' + nonce;
+export const channelName = nonce => process.platform === 'darwin' ? join(slots(), nonce) : '\\\\.\\pipe\\opencode-cu-tabs-' + nonce;
 const limit = 128 * 1024;
 
 export function frameMessage(message) {
@@ -37,6 +37,14 @@ export function decoder(consume, stop) {
 }
 
 export function slots() {
+  if (process.platform === 'darwin') {
+    const dir = '/private/tmp/ocu-tabs-' + process.getuid();
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const stat = lstatSync(dir);
+    if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077))
+      throw new ToolError('unsafe shared tab directory');
+    return dir;
+  }
   const dir = join(process.env.LOCALAPPDATA, 'OpenCodeCU', 'SharedTabs', 'sessions');
   mkdirSync(dir, { recursive: true });
   return dir;
