@@ -50,7 +50,7 @@ function walk(root, path, accept, visit) {
   }
 }
 
-export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository = 'datuloar/open-code-computer-use-win' } = {}) {
+export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository = 'datuloar/open-code-computer-use' } = {}) {
   root = resolve(root);
   if (repository !== undefined && (typeof repository !== 'string' || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\/[a-z0-9_.-]+$/i.test(repository)
     || repository.split('/')[1] === '.' || repository.split('/')[1] === '..'))
@@ -80,7 +80,7 @@ export function buildOpenCodePackage({ root = sourceRoot, outputDir, repository 
   for (const target of documents) {
     let body = sourceFile(root, target).toString('utf8').replaceAll('\r\n', '\n');
     body = body.replace(/!\[([^\]]+)\]\((?:docs\/)?([\w.-]+\.(?:png|gif))\)/g,
-      '[$1](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/$2)');
+      '[$1](https://github.com/datuloar/open-code-computer-use/blob/main/docs/$2)');
     if (target === 'README.md') {
       const commands = COMMANDS.map((command) => `opencode-cu ${command.name}${command.args ? ` ${command.args}` : ''}`).join('\n');
       const reference = /```text\nopencode-cu [\s\S]*?\n```/;

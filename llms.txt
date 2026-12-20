@@ -4,31 +4,31 @@
 
 ## macOS
 
-- [Install or remove the macOS app](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/MAC_INSTALL.md). Extract the macOS tar.gz and run ./install-mac.sh to build locally.
-- [Permissions and modes](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/MAC.md) and [macOS agent instructions](https://github.com/datuloar/open-code-computer-use-win/blob/main/opencode/MAC.md). Background control is the default.
+- [Install or remove the macOS app](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MAC_INSTALL.md). Extract the macOS tar.gz and run ./install-mac.sh to build locally.
+- [Permissions and modes](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MAC.md) and [macOS agent instructions](https://github.com/datuloar/open-code-computer-use/blob/main/opencode/MAC.md). Background control is the default.
 
 ## Windows installation
 
-- [Setup skill](https://github.com/datuloar/open-code-computer-use-win/blob/main/opencode/skills/opencode-computer-use-setup/SKILL.md) for installation, updates and troubleshooting. Run node src/doctor.js with --tabs for signed-in tab support. Verify live MCP connection and browser approval separately.
+- [Setup skill](https://github.com/datuloar/open-code-computer-use/blob/main/opencode/skills/opencode-computer-use-setup/SKILL.md) for installation, updates and troubleshooting. Run node src/doctor.js with --tabs for signed-in tab support. Verify live MCP connection and browser approval separately.
 
-- [Setup for agents](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/AGENT_SETUP.md): install from a permanent checkout or extracted ZIP, preserve providers and verify discovery.
-- [Releases and checksums](https://github.com/datuloar/open-code-computer-use-win/releases/latest): use the versioned opencode-computer-use ZIP.
-- [Install, update and remove](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/INSTALL.md): use install-opencode.ps1 with -Mode BackgroundOnly for the restricted MCP surface or -Mode Both for all tools.
+- [Setup for agents](https://github.com/datuloar/open-code-computer-use/blob/main/docs/AGENT_SETUP.md): install from a permanent checkout or extracted ZIP, preserve providers and verify discovery.
+- [Releases and checksums](https://github.com/datuloar/open-code-computer-use/releases/latest): use the versioned opencode-computer-use ZIP.
+- [Install, update and remove](https://github.com/datuloar/open-code-computer-use/blob/main/docs/INSTALL.md): use install-opencode.ps1 with -Mode BackgroundOnly for the restricted MCP surface or -Mode Both for all tools.
 
 ## Windows runtime
 
-- [Same-origin links in shared tabs](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#follow-links-without-sharing-again) use computer_background with action follow, target and a hyperlink ref. Literal JavaScript routes and _blank links replace the shared page. Keep target on FOLLOWED and discard the old refs. Stop on a redirect, timeout or revocation. Never execute page code.
+- [Same-origin links in shared tabs](https://github.com/datuloar/open-code-computer-use/blob/main/docs/BACKGROUND.md#follow-links-without-sharing-again) use computer_background with action follow, target and a hyperlink ref. Literal JavaScript routes and _blank links replace the shared page. Keep target on FOLLOWED and discard the old refs. Stop on a redirect, timeout or revocation. Never execute page code.
 
-- [Signed-in Chrome and Edge tabs](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#share-a-signed-in-tab) require install-tabs.ps1 and an explicit extension click. After the user switches tabs, call computer_background with action chrome_tab or edge_tab and the HTTPS origin as url. Use full refs. Never collect cookies, credentials or private document URLs. Stop leaves the tab open.
+- [Signed-in Chrome and Edge tabs](https://github.com/datuloar/open-code-computer-use/blob/main/docs/BACKGROUND.md#share-a-signed-in-tab) require install-tabs.ps1 and an explicit extension click. After the user switches tabs, call computer_background with action chrome_tab or edge_tab and the HTTPS origin as url. Use full refs. Never collect cookies, credentials or private document URLs. Stop leaves the tab open.
 
-- [Isolated web tasks](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md#isolated-chrome-and-edge): use computer_background with action edge or chrome and url. This starts a temporary headless browser, with clipboard access and downloads denied. Stop ends the session.
+- [Isolated web tasks](https://github.com/datuloar/open-code-computer-use/blob/main/docs/BACKGROUND.md#isolated-chrome-and-edge): use computer_background with action edge or chrome and url. This starts a temporary headless browser, with clipboard access and downloads denied. Stop ends the session.
 
-- [OpenCode skill](https://github.com/datuloar/open-code-computer-use-win/blob/main/opencode/SKILL.md): opencode-computer-use, MCP server computer, native plugin opencode/plugin.js.
-- [Background tool calls](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/BACKGROUND.md): computer_windows, computer_background bind by observed PID, inspect, act and verify, computer_indicator stop.
-- [Safety](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/SAFETY.md): physical ESC means stop. Never switch to global input after a background refusal.
-- [CLI reference](https://github.com/datuloar/open-code-computer-use-win#cli-reference): opencode-cu commands.
+- [OpenCode skill](https://github.com/datuloar/open-code-computer-use/blob/main/opencode/SKILL.md): opencode-computer-use, MCP server computer, native plugin opencode/plugin.js.
+- [Background tool calls](https://github.com/datuloar/open-code-computer-use/blob/main/docs/BACKGROUND.md): computer_windows, computer_background bind by observed PID, inspect, act and verify, computer_indicator stop.
+- [Safety](https://github.com/datuloar/open-code-computer-use/blob/main/docs/SAFETY.md): physical ESC means stop. Never switch to global input after a background refusal.
+- [CLI reference](https://github.com/datuloar/open-code-computer-use#cli-reference): opencode-cu commands.
 
 ## Development
 
-- [Repository instructions](https://github.com/datuloar/open-code-computer-use-win/blob/main/AGENTS.md): source map, invariants and required checks.
-- [Validation](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/VALIDATION.md): reproducible tests and limits.
+- [Repository instructions](https://github.com/datuloar/open-code-computer-use/blob/main/AGENTS.md): source map, invariants and required checks.
+- [Validation](https://github.com/datuloar/open-code-computer-use/blob/main/docs/VALIDATION.md): reproducible tests and limits.

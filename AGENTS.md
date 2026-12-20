@@ -32,7 +32,7 @@ For concurrent work, use [background actions](docs/BACKGROUND.md) and
 
 ## Required rules
 
-- Maintain this product in `datuloar/open-code-computer-use-win` and its own checkout. Use its own source, installation paths, settings and release pipeline.
+- Maintain this product in `datuloar/open-code-computer-use` and its own checkout. Use its own source, installation paths, settings and release pipeline.
 
 - Do not add code comments in JS, C#, PowerShell or YAML. Put explanations in documentation.
 - The package is `opencode-computer-use`, its native entry is `opencode/plugin.js`, the CLI is

@@ -1,6 +1,6 @@
 # OpenCode Computer Use для Windows и macOS
 
-**На Mac** скачайте архив `-macos.tar.gz` из [релиза](https://github.com/datuloar/open-code-computer-use-win/releases/latest).
+**На Mac** скачайте архив `-macos.tar.gz` из [релиза](https://github.com/datuloar/open-code-computer-use/releases/latest).
 Распакуйте его, откройте Терминал в папке проекта и выполните `./install-mac.sh`.
 Нужны macOS 14.2 или новее, Xcode Command Line Tools, Node.js 18+ и OpenCode.
 После сборки перезапустите OpenCode. [Права доступа](MAC.md) · [Установка и удаление](MAC_INSTALL.md)
@@ -11,7 +11,7 @@
 В фоновом режиме агент может изменить текст, нажать кнопку и проверить результат в окне,
 которое полностью закрыто другим приложением. Мышь и клавиатура остаются у вас.
 
-[Скачать релиз](https://github.com/datuloar/open-code-computer-use-win/releases/latest) ·
+[Скачать релиз](https://github.com/datuloar/open-code-computer-use/releases/latest) ·
 [English](../README.md) · [Инструкция для агента](AGENT_SETUP.md) · [Справочник действий](BACKGROUND.md)
 
 ![Два курсора с подписями A в Edge и B в Chrome одновременно рисуют закат над озером.](browser-paint.gif)
@@ -39,8 +39,8 @@ opencode debug skill
 навыка из следующего раздела. Установщик сохраняет резервные копии изменяемых файлов. Ваши модели,
 провайдеры и другие MCP-серверы остаются на месте. Папку после установки не перемещайте.
 
-Если используете Git, вместо распаковки архива можно выполнить `git clone https://github.com/datuloar/open-code-computer-use-win.git`
-и перейти в папку `open-code-computer-use-win`. Для обновления выполните `git pull --ff-only`,
+Если используете Git, вместо распаковки архива можно выполнить `git clone https://github.com/datuloar/open-code-computer-use.git`
+и перейти в папку `open-code-computer-use`. Для обновления выполните `git pull --ff-only`,
 снова запустите установщик и перезапустите OpenCode. Без параметра `-Mode` сохранится прежний режим.
 
 ## Как проверить настройку
@@ -243,7 +243,7 @@ Chrome. Можно выбрать один браузер для обеих за
 Временные браузеры в Windows собирают кадр программно. На сложных графических страницах
 может вырасти нагрузка на процессор. Чтобы браузер сам выбрал режим, задайте
 `OPENCODE_CU_COMPOSITING=browser` в окружении сервера MCP `computer` и перезапустите
-его. [Замеры времени и расхода токенов в версии 1.8](https://github.com/datuloar/open-code-computer-use-win/blob/v1.8.0/docs/efficiency-1.8.ru.md).
+его. [Замеры времени и расхода токенов в версии 1.8](https://github.com/datuloar/open-code-computer-use/blob/v1.8.0/docs/efficiency-1.8.ru.md).
 
 Для заполнения полей доступны `set` и `append`, для кнопок — `invoke`, для списка — `select`
 с точной подписью пункта. Инструмент `capture` возвращает снимок страницы. Переход на другой
@@ -300,7 +300,7 @@ Chrome. Можно выбрать один браузер для обеих за
 Скопируйте запрос в чат с агентом, у которого есть доступ к вашему компьютеру.
 
 ```text
-Установи https://github.com/datuloar/open-code-computer-use-win для OpenCode на Windows.
+Установи https://github.com/datuloar/open-code-computer-use для OpenCode на Windows.
 Прочитай AGENTS.md и docs/AGENT_SETUP.md. Используй постоянную папку и -Mode BackgroundOnly.
 Сохрани мои настройки провайдеров, моделей и MCP. Проверь подключение computer и наличие
 opencode-computer-use. Для первой проверки только получи список окон, без ввода и кликов.

@@ -75,4 +75,4 @@ pointer, active window and clipboard unchanged. The two-session tests need Chrom
 - Check physical ESC separately during a second countdown and during simultaneous work.
   Both browsers must close. A subsequent start must stay blocked until the user resumes.
 
-[Archived measurements and test reports](https://github.com/datuloar/open-code-computer-use-win/tree/v1.8.0/docs/benchmarks) are available with the release that recorded them.
+[Archived measurements and test reports](https://github.com/datuloar/open-code-computer-use/tree/v1.8.0/docs/benchmarks) are available with the release that recorded them.

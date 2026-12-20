@@ -5,7 +5,7 @@ description: Install, update or troubleshoot OpenCode Computer Use on Windows, i
 
 # Set up OpenCode Computer Use
 
-Work from the permanent installation of `datuloar/open-code-computer-use-win`. For a first
+Work from the permanent installation of `datuloar/open-code-computer-use`. For a first
 install use a verified GitHub release or checkout. Read `AGENTS.md` and `docs/AGENT_SETUP.md`
 in that folder. Avoid configuring a second copy if the current one moved or the MCP name
 belongs to another server.

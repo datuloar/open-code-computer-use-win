@@ -1,6 +1,6 @@
 # Publish the Repository on GitHub
 
-The maintained repository is [datuloar/open-code-computer-use-win](https://github.com/datuloar/open-code-computer-use-win).
+The maintained repository is [datuloar/open-code-computer-use](https://github.com/datuloar/open-code-computer-use).
 It includes source, English documentation, tests, MIT license and GitHub Actions workflows.
 The CLI is `opencode-cu`, and the package root exports the native OpenCode plugin. Keep OpenCode releases in this repository.
 
@@ -61,7 +61,7 @@ Use `-OutputDir <new folder>` to choose another output directory.
 
 `-Repository owner/repository` records your real GitHub metadata in the exported `package.json`.
 It does not create a repository, authenticate, push or publish anything. Without that option,
-the package uses `datuloar/open-code-computer-use-win`.
+the package uses `datuloar/open-code-computer-use`.
 
 ## Publish a version tag
 

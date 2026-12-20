@@ -4,7 +4,7 @@ Use macOS 14.2 or newer. Install Node.js 18+ and OpenCode. The app expects Node 
 
 ## From the macOS archive or a checkout
 
-Download the `-macos.tar.gz` source archive from [Releases](https://github.com/datuloar/open-code-computer-use-win/releases/latest).
+Download the `-macos.tar.gz` source archive from [Releases](https://github.com/datuloar/open-code-computer-use/releases/latest).
 Extract it and open Terminal in the `opencode-computer-use` folder. The archive preserves
 the executable permissions on the launchers. You can also use a Git checkout.
 

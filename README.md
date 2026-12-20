@@ -1,7 +1,7 @@
 # OpenCode Computer Use for Windows and macOS
 
-[![Windows and macOS checks](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/datuloar/open-code-computer-use-win/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/github/v/release/datuloar/open-code-computer-use-win?label=release)](https://github.com/datuloar/open-code-computer-use-win/releases/latest)
+[![Windows and macOS checks](https://github.com/datuloar/open-code-computer-use/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/datuloar/open-code-computer-use/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/v/release/datuloar/open-code-computer-use?label=release)](https://github.com/datuloar/open-code-computer-use/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 
 A native OpenCode plugin, MCP server and CLI for desktop automation on Windows and macOS.
@@ -11,8 +11,8 @@ For web tasks you can [share one signed-in Chrome or Edge tab](#use-a-signed-in-
 or [open an isolated browser](#browse-without-taking-the-desktop).
 
 [Windows setup](#windows) · [macOS setup](#macos) ·
-[Downloads](https://github.com/datuloar/open-code-computer-use-win/releases/latest) ·
-[Russian guide](https://github.com/datuloar/open-code-computer-use-win/blob/main/docs/README.ru.md) ·
+[Downloads](https://github.com/datuloar/open-code-computer-use/releases/latest) ·
+[Russian guide](https://github.com/datuloar/open-code-computer-use/blob/main/docs/README.ru.md) ·
 [Agent setup](docs/AGENT_SETUP.md) · [Diagnostics](docs/INSTALL.md#confirm-the-connection) · [MCP examples](docs/BACKGROUND.md) · [llms.txt](llms.txt)
 
 ![Two moving cursors labelled A in Edge and B in Chrome paint a sunset together on one canvas.](docs/browser-paint.gif)
@@ -34,7 +34,7 @@ An app can still open a dialog or request focus.
 ### macOS
 
 Use macOS 14.2 or newer, Xcode Command Line Tools, Node.js 18+ and OpenCode.
-Download the `-macos.tar.gz` source archive from [Releases](https://github.com/datuloar/open-code-computer-use-win/releases/latest).
+Download the `-macos.tar.gz` source archive from [Releases](https://github.com/datuloar/open-code-computer-use/releases/latest).
 Extract it, open Terminal in the extracted folder and run `./install-mac.sh`.
 This builds the menu app locally in `~/Applications` and connects it to OpenCode.
 Restart OpenCode. Background control is the default.
@@ -55,12 +55,12 @@ No npm install, driver, administrator account or .NET SDK is required for ordina
 | `-Mode BackgroundOnly` | Three MCP tools. List windows, operate background targets and stop control. |
 | `-Mode Both` | Background tools plus foreground control, OCR, screenshots, pointing and keyboard input. Default for new installs. |
 
-Extract the versioned ZIP from [Releases](https://github.com/datuloar/open-code-computer-use-win/releases/latest)
+Extract the versioned ZIP from [Releases](https://github.com/datuloar/open-code-computer-use/releases/latest)
 into a permanent folder and open PowerShell there. For a Git checkout, start with these two lines.
 
 ```powershell
-git clone https://github.com/datuloar/open-code-computer-use-win.git
-Set-Location open-code-computer-use-win
+git clone https://github.com/datuloar/open-code-computer-use.git
+Set-Location open-code-computer-use
 ```
 
 Run the installer from that folder. This example keeps the mouse and keyboard available to you.
@@ -90,7 +90,7 @@ an existing choice. See [update, removal and troubleshooting](docs/INSTALL.md).
 <summary><strong>Give the installation to a coding agent</strong></summary>
 
 ```text
-Install https://github.com/datuloar/open-code-computer-use-win on Windows for OpenCode.
+Install https://github.com/datuloar/open-code-computer-use on Windows for OpenCode.
 Read AGENTS.md and docs/AGENT_SETUP.md. Use a permanent folder and -Mode BackgroundOnly.
 Preserve my model, providers and other MCP servers. Run node src/doctor.js and check the
 computer connection and both skills. Verify with a window list only. Do not send desktop input.
@@ -227,7 +227,7 @@ independent. Review [privacy, targeting and stop behavior](docs/SAFETY.md) befor
 - [Installation procedure](docs/AGENT_SETUP.md) and [runtime skill](opencode/SKILL.md)
 - [Repository map and contribution rules](AGENTS.md) and [agent index](llms.txt)
 - [Test guide](docs/VALIDATION.md) and [release process](docs/PUBLISHING.md)
-- [Report an issue](https://github.com/datuloar/open-code-computer-use-win/issues). Include the version and action. Remove private window titles, screenshots and secrets.
+- [Report an issue](https://github.com/datuloar/open-code-computer-use/issues). Include the version and action. Remove private window titles, screenshots and secrets.
 
 ```powershell
 node src/verify.js

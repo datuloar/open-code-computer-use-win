@@ -87,7 +87,7 @@ MCP servers. Use the same installer with `-Uninstall` for removal.
 ## A prompt users can give a setup agent
 
 ```text
-Install https://github.com/datuloar/open-code-computer-use-win for OpenCode on Windows.
+Install https://github.com/datuloar/open-code-computer-use for OpenCode on Windows.
 Read AGENTS.md and docs/AGENT_SETUP.md. Keep the repository in a permanent folder. Use
 install-opencode.ps1 -Mode BackgroundOnly. Preserve my models, providers and other MCP servers.
 Run node src/doctor.js. Verify the contract, unit tests, computer MCP connection and both skills.

@@ -59,11 +59,11 @@
   "author": "OpenCode Computer Use contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/datuloar/open-code-computer-use-win.git"
+    "url": "git+https://github.com/datuloar/open-code-computer-use.git"
   },
-  "homepage": "https://github.com/datuloar/open-code-computer-use-win#readme",
+  "homepage": "https://github.com/datuloar/open-code-computer-use#readme",
   "bugs": {
-    "url": "https://github.com/datuloar/open-code-computer-use-win/issues"
+    "url": "https://github.com/datuloar/open-code-computer-use/issues"
   },
   "private": true
 }
