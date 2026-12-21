@@ -40,7 +40,14 @@ public static class Theme
     public const int CursorBadgeWidth = 63;
     public const int CursorBadgeHeight = 23;
     public const int CursorBadgeOffset = 18;
+    public const int DesktopBadgeOffset = 28;
+    public const int GlideMinMs = 180;
+    public const int GlideMaxMs = 520;
     public const int CursorBadgeRadius = 7;
+    public const int WindowTile = 245;
+    public const int WindowTileMin = 180;
+    public const int TouchHoldMs = 820;
+    public const int WindowGlideTicks = 7;
     public const int TeamHeight = 48;
     public const int TeamWidth = 848;
     public const int TeamCell = 99;
@@ -162,6 +169,28 @@ public static class Theme
     {
         double clamped = Clamp(t, 0, 1);
         return clamped * clamped * (3 - 2 * clamped);
+    }
+
+    private static double Linear(byte channel)
+    {
+        double n = channel / 255.0;
+        return n <= 0.04045 ? n / 12.92 : Math.Pow((n + 0.055) / 1.055, 2.4);
+    }
+
+    public static void AgentBadge(Graphics g, string agent, Color accent, RectangleF tag)
+    {
+        using (GraphicsPath badge = Theme.Pill(tag, Theme.Pxf(Theme.CursorBadgeRadius)))
+        using (SolidBrush fill = new SolidBrush(accent))
+        using (Pen border = new Pen(Theme.PanelTop, Theme.Pxf(1.3)))
+        using (Font font = Theme.Strong(9))
+        using (StringFormat format = new StringFormat())
+        {
+            g.FillPath(fill, badge);
+            g.DrawPath(border, badge);
+            format.Alignment = format.LineAlignment = StringAlignment.Center;
+            double luminance = 0.2126 * Linear(accent.R) + 0.7152 * Linear(accent.G) + 0.0722 * Linear(accent.B);
+            g.DrawString("Agent " + agent, font, luminance < 0.179 ? Brushes.White : Brushes.Black, tag, format);
+        }
     }
 
     public static GraphicsPath Pill(RectangleF bounds, float radius)

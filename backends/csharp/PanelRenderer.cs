@@ -46,6 +46,8 @@ public sealed class PanelRenderer : IDisposable
         if (!string.IsNullOrEmpty(state.Background))
             return Theme.AppName + " | Background | " + state.Background +
                 (state.Announcing ? " in " + Math.Max(1, state.SecondsLeft) + "s" : "");
+        if (!string.IsNullOrEmpty(state.Agent))
+            return "Agent " + state.Agent + (state.Announcing ? " takes control in " + Math.Max(1, state.SecondsLeft) + "s" : " controls the desktop");
         if (!state.Announcing) return Theme.AppName + " is controlling your computer";
         return Theme.AppName + " takes control in " + Math.Max(1, state.SecondsLeft) + "s";
     }
@@ -233,7 +235,8 @@ public sealed class PanelRenderer : IDisposable
 
     private void DrawStatusDot(Graphics graphics, PointF center, PanelState state)
     {
-        Color accent = state.Announcing ? Theme.Warn : Theme.Accent;
+        Color accent = state.Announcing ? Theme.Warn :
+            (string.IsNullOrEmpty(state.Agent) ? Theme.Accent : Theme.AgentColor(state.Agent));
         if (!state.Announcing)
         {
             float side = Theme.Pxf(7);

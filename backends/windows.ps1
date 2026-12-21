@@ -16,6 +16,7 @@ param(
     [string]$ExpectedTarget = '',
     [switch]$Numbered,
     [string]$BackgroundTarget = '',
+    [string]$DesktopAgent = '',
     [string]$Language = '',
     [switch]$Quiet,
     [switch]$Horizontal,
@@ -45,6 +46,7 @@ function Set-Invocation {
     $script:ExpectedTarget = ''
     $script:Numbered = $false
     $script:BackgroundTarget = ''
+    $script:DesktopAgent = ''
     $script:Language = ''
     $script:Quiet = $false
     $script:Horizontal = $false
@@ -55,7 +57,7 @@ function Set-Invocation {
         { $_ -in @('tree', 'find', 'tap', 'inspect', 'invoke', 'highlight', 'control-target') } {
             @('-Depth', '-TargetPid', '-TargetTitle', '-ControlRole', '-MaxChars', '-All', '-Json', '-Reference', '-ExpectedTarget', '-Numbered')
         }
-        { $_ -in @('overlay', 'overlay-start') } { @('-Announce', '-Quiet', '-HideCursor', '-BackgroundTarget') }
+        { $_ -in @('overlay', 'overlay-start') } { @('-Announce', '-Quiet', '-HideCursor', '-BackgroundTarget', '-DesktopAgent') }
         'read' { @('-Language', '-Json') }
         'wheel' { @('--horizontal') }
         default { @() }
@@ -77,6 +79,7 @@ function Set-Invocation {
             '-Reference' { $index++; $script:Reference = $next }
             '-ExpectedTarget' { $index++; $script:ExpectedTarget = $next }
             '-Numbered' { $script:Numbered = $true }
+            '-DesktopAgent' { $index++; $script:DesktopAgent = $next }
             '-BackgroundTarget' { $index++; $script:BackgroundTarget = $next }
             '-Language' { $index++; if ($null -ne $next) { $script:Language = $next } }
             '-Quiet' { $script:Quiet = $true }
@@ -130,6 +133,13 @@ $sources = @(
     'BackgroundAction',
     'ListSelection',
     'WindowMessages',
+    'WindowSeat',
+    'WindowWorker',
+    'PointerInfo',
+    'TouchContact',
+    'TouchPath',
+    'TouchGesture',
+    'TouchPreview',
     'ControlState'
 )
 $source = ($sources | ForEach-Object { Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot "csharp\$_.cs") }) -join "`n"
@@ -238,7 +248,7 @@ function Clear-Indicator {
         if (Test-IndicatorProcess $current $ownerStarted) { Stop-Process -InputObject $current -Force -ErrorAction SilentlyContinue }
     }
     if (Test-Path $cursorFile) { [OpenCodeCu.SystemCursors]::Restore() }
-    Remove-Item $aliveFile, $stopFile, $pidFile, $actionFile, ([OpenCodeCu.StateFiles]::Ready), ([OpenCodeCu.StateFiles]::Owner), ([OpenCodeCu.StateFiles]::Mode) -Force -ErrorAction SilentlyContinue
+    Remove-Item $aliveFile, $stopFile, $pidFile, $actionFile, ([OpenCodeCu.StateFiles]::Ready), ([OpenCodeCu.StateFiles]::Owner), ([OpenCodeCu.StateFiles]::Mode), ([OpenCodeCu.StateFiles]::Agent) -Force -ErrorAction SilentlyContinue
 }
 
 function Resolve-UiWindow {
@@ -375,6 +385,7 @@ function Get-ActionLabel {
             if ($mode -eq 'left') { return "click $x,$y" }
             return "$mode click $x,$y"
         }
+        'touch-pair' { return 'touch A + B' }
         'drag' { return ("drag $x,$y " + [char]0x2192 + " " + (Arg 2) + "," + (Arg 3)) }
         'wheel' {
             $axis = if ($Horizontal) { 'scroll sideways' } else { 'scroll' }
@@ -421,10 +432,24 @@ function Invoke-Dispatch {
             $Command -in @('broker-loop', 'serve'))) {
         throw "$Command runs in its own process and cannot be sent to a serving backend"
     }
+    if ([OpenCodeCu.StateFiles]::WindowTeam -and $Command -notin @('window-start', 'window-stop', 'background', 'background-check')) {
+        throw 'this worker accepts window-local actions only'
+    }
     $label = Get-ActionLabel
-    if ($label) { [OpenCodeCu.StateFiles]::Write($actionFile, $label) }
+    if ($label -and (-not [OpenCodeCu.StateFiles]::WindowTeam -or [OpenCodeCu.WindowWorker]::Running)) { [OpenCodeCu.StateFiles]::Write($actionFile, $label) }
 
     switch ($Command) {
+        'touch-check' { Write-Output ([OpenCodeCu.TouchGesture]::Preview([string[]]$script:operands)) }
+        'touch-pair' { Write-Output ([OpenCodeCu.TouchGesture]::Run([string[]]$script:operands)) }
+        'window-capacity' { Write-Output ([OpenCodeCu.WindowSeat]::Available()) }
+        'window-start' {
+            if (-not $script:Serving) { throw 'window agents require a private worker' }
+            Write-Output ([OpenCodeCu.WindowWorker]::Start((Arg 0), [int](Arg 1)))
+        }
+        'window-stop' {
+            if (-not [OpenCodeCu.StateFiles]::WindowTeam) { throw 'not a private window worker' }
+            [OpenCodeCu.WindowWorker]::Stop()
+        }
         'browser-ready' {
             if ((Arg 0) -cnotmatch '^(edge|chrome)(_tab)?:[0-9a-f]{32}$') { throw 'invalid browser target' }
             if ($script:operands.Count -eq 1) {
@@ -435,7 +460,14 @@ function Invoke-Dispatch {
             Write-Output 'READY'
         }
         { $_ -in @('background', 'background-check') } {
-            Write-Output ([OpenCodeCu.BackgroundAction]::Run([string[]]$script:operands, ($Command -eq 'background-check')))
+            if ([OpenCodeCu.StateFiles]::WindowTeam -and [OpenCodeCu.WindowWorker]::Running) {
+                [OpenCodeCu.StateFiles]::Write([OpenCodeCu.StateFiles]::Touch, [DateTime]::UtcNow.ToString('O'))
+            }
+            $result = [OpenCodeCu.BackgroundAction]::Run([string[]]$script:operands, ($Command -eq 'background-check'))
+            if ([OpenCodeCu.StateFiles]::WindowTeam -and $Command -eq 'background' -and [OpenCodeCu.WindowWorker]::Running) {
+                [OpenCodeCu.StateFiles]::Write($actionFile, ('done-' + (Arg 0)))
+            }
+            Write-Output $result
         }
         'shot' {
             $path = Arg 0
@@ -508,7 +540,7 @@ function Invoke-Dispatch {
         'drag-target' {
             Write-Output ([OpenCodeCu.InputGuard]::DragPreview(
                 (Test-Integer (Arg 0) 'x'), (Test-Integer (Arg 1) 'y'),
-                (Test-Integer (Arg 2) 'to x'), (Test-Integer (Arg 3) 'to y')))
+                (Test-Integer (Arg 2) 'to x'), (Test-Integer (Arg 3) 'to y'), (Arg 4)))
         }
         'type' { [OpenCodeCu.InputInjector]::Type((Arg 0), (Arg 1)) }
         'key' { [OpenCodeCu.InputInjector]::Key((Arg 0), (Arg 1), (Arg 2)) }
@@ -679,6 +711,7 @@ function Invoke-Dispatch {
         }
         'overlay-start' {
             if ($Announce -lt 0 -or $Announce -gt 30) { throw 'announce seconds must be between 0 and 30' }
+            if ($DesktopAgent -and ($DesktopAgent -cnotmatch '^[A-F]\z' -or $Quiet -or $BackgroundTarget)) { throw 'invalid desktop agent' }
             $startupLock = New-Object System.Threading.Mutex($false, 'Local\OpenCodeCuIndicatorStart')
             $locked = $false
             try {
@@ -690,6 +723,7 @@ function Invoke-Dispatch {
                 Clear-Indicator
                 $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), 'overlay', '-Announce', "$Announce")
                 if ($Quiet) { $arguments += '-Quiet' }
+                if ($DesktopAgent) { $arguments += @('-DesktopAgent', $DesktopAgent) }
                 if ($HideCursor) { $arguments += '-HideCursor' }
                 if ($BackgroundTarget) {
                     $team = $env:OPENCODE_CU_ROUTED -eq '1' -and $env:OPENCODE_CU_OWNER -and $BackgroundTarget -cmatch '^team:[0-9a-f]{32}$'
@@ -757,7 +791,7 @@ function Invoke-Dispatch {
             Assert-ClientOwnership
             if (Test-Path $stopFile) { Remove-Item $stopFile -Force }
             Clear-Indicator
-            $context = New-Object OpenCodeCu.Indicator($Quiet, $Announce, [bool]$HideCursor, $BackgroundTarget)
+            $context = New-Object OpenCodeCu.Indicator($Quiet, $Announce, [bool]$HideCursor, $BackgroundTarget, $DesktopAgent)
             [System.Windows.Forms.Application]::Run($context)
             if (Test-Path $cursorFile) { [OpenCodeCu.SystemCursors]::Restore() }
             Write-Output 'OVERLAY_CLOSED'
@@ -791,7 +825,8 @@ function Invoke-Serve {
 
 $Serving = $false
 if ($Command -eq 'serve') {
-    Invoke-Serve
+    try { Invoke-Serve }
+    finally { if ([OpenCodeCu.StateFiles]::WindowTeam) { [OpenCodeCu.WindowWorker]::Stop() } }
 } else {
     Invoke-Dispatch
 }

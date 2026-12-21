@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,10 +41,10 @@ async function foreground(send) {
   return state.focused && state.foreground;
 }
 
-async function fixture(companion = false) {
+async function fixture(companion = false, pane) {
   const dir = mkdtempSync(join(folder, companion ? 'foreground-' : 'target-'));
   const child = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'test', 'desktop-fixture.ps1'),
-    dir, ...(companion ? ['-Companion'] : ['-BackgroundFixture'])], { windowsHide: true, stdio: 'ignore' });
+    dir, ...(pane ? ['-Pane', pane] : []), ...(companion ? ['-Companion'] : ['-BackgroundFixture'])], { windowsHide: true, stdio: 'ignore' });
   fixtures.push({ child, dir });
   await until(() => existsSync(join(dir, 'ready.json')));
   const info = JSON.parse(readFileSync(join(dir, 'ready.json')));
@@ -62,6 +63,17 @@ async function fixture(companion = false) {
     return response;
   }
   const interactive = process.argv.includes('--interactive');
+  if (pane && !companion) return { ...info, send, dir };
+  if (process.argv.includes('--prepare-focus') && !await foreground(send)) {
+    const env = { ...process.env, OPENCODE_CU_OWNER: owner, OPENCODE_CU_FIXTURE_PID: String(child.pid) };
+    const prepare = (...args) => promisify(execFile)(process.execPath, [join(root, 'src/cli.js'), ...args],
+      { env, windowsHide: true, timeout: 35000 });
+    try {
+      await prepare('overlay', '--announce', '3');
+      assert.equal(child.exitCode, null);
+      await prepare('focus', String(child.pid));
+    } finally { await prepare('overlay', '--stop'); }
+  }
   if (interactive) console.log('If Windows leaves the test window inactive, select its title bar once:', info.title);
   await until(() => foreground(send), interactive ? 60000 : 12000)
     .catch(error => {
@@ -72,7 +84,7 @@ async function fixture(companion = false) {
 }
 
 let server;
-try {
+async function single() {
   const app = await fixture();
   server = spawn(process.execPath, [join(root, 'opencode/mcp.js')], {
     windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, OPENCODE_CU_OWNER: owner,
@@ -207,6 +219,13 @@ try {
   await tool('indicator', { action: 'stop' });
   assert.ok(!indicatorIsUp() && !indicatorMode());
   pass('stop removes the window binding');
+}
+
+try {
+  if (process.argv.includes('--windows')) {
+    const { windowsTest } = await import('./window-team-desktop.mjs');
+    await windowsTest({ fixture, pass, report, folder });
+  } else await single();
   report.status = 'passed';
 } catch (error) {
   report.status = 'failed';

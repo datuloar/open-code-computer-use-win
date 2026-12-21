@@ -1,7 +1,21 @@
-param([string]$Folder, [switch]$Companion, [switch]$BackgroundFixture)
+param([string]$Folder, [switch]$Companion, [switch]$BackgroundFixture, [ValidateSet('Left','Right','Front')][string]$Pane)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace OpenCodeCuTest -Name ClipboardSequence -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber(); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();'
+if ($Pane) {
+    Add-Type -Namespace OpenCodeCuTest -Name Dpi -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+    [void][OpenCodeCuTest.Dpi]::SetProcessDPIAware()
+    if ($Companion) {
+        Add-Type -Namespace OpenCodeCuTest -Name CursorWindows -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern System.IntPtr FindWindow(string type, string name);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool IsWindowVisible(System.IntPtr hwnd);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool GetWindowRect(System.IntPtr hwnd, [System.Runtime.InteropServices.Out] int[] rect);
+'@
+    }
+}
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'OpenCode Computer Use Test ' + (Split-Path $Folder -Leaf)
 $form.Size = New-Object System.Drawing.Size(980, 620)
@@ -9,11 +23,28 @@ $form.StartPosition = 'CenterScreen'
 $form.BackColor = [System.Drawing.Color]::FromArgb(22, 25, 34)
 $form.ForeColor = [System.Drawing.Color]::White
 $form.Font = New-Object System.Drawing.Font('Segoe UI', 12)
-$label = New-Object System.Windows.Forms.Label
+if ($Pane -and $BackgroundFixture) {
+    Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+public class DrawingLabel : System.Windows.Forms.Label
+{
+    protected override void WndProc(ref System.Windows.Forms.Message m)
+    {
+        if (m.Msg == 0x200 && (m.WParam.ToInt64() & 1) == 0) return;
+        base.WndProc(ref m);
+    }
+}
+'@
+    $label = New-Object DrawingLabel
+} else { $label = New-Object System.Windows.Forms.Label }
 $label.Text = 'Computer use test workspace'
 $label.Location = New-Object System.Drawing.Point(32, 28)
 $label.AutoSize = $true
 $form.Controls.Add($label)
+if (-not $BackgroundFixture -and -not $Companion) {
+    $label.Add_MouseDown({ $script:stroke = 0 })
+    $label.Add_MouseMove({ if ($_.Button -eq [Windows.Forms.MouseButtons]::Left) { $script:stroke++ } })
+    $label.Add_MouseUp({ [IO.File]::WriteAllText((Join-Path $Folder 'stroke.txt'), [string]$script:stroke) })
+}
 $edit = New-Object System.Windows.Forms.TextBox
 $edit.AccessibleName = 'Test editor'
 $edit.Multiline = $true
@@ -144,6 +175,54 @@ for ($index = 0; $index -lt 22; $index++) {
     $candidate.Add_Click({ [IO.File]::AppendAllText((Join-Path $Folder 'candidate.txt'), "$($this.Tag),") })
     $form.Controls.Add($candidate)
 }
+if ($Pane) {
+    foreach ($control in $form.Controls) {
+        if ($control -ne $edit -and ($Companion -or $control -ne $label)) { $control.Visible = $false }
+    }
+    $screen = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $width = [Math]::Min(820, [int]($screen.Width / 2) - 30)
+    $height = [Math]::Min(540, $screen.Height - 250)
+    $form.StartPosition = 'Manual'
+    $form.ClientSize = [Drawing.Size]::new($width, $height)
+    $x = [int]($screen.Width / 2)
+    if ($Companion) {
+        $form.ClientSize = [Drawing.Size]::new(440, 70)
+        $form.Location = [Drawing.Point]::new(($x - 225), (115 + $height))
+        $edit.Bounds = [Drawing.Rectangle]::new(12, 12, 416, 40)
+        $edit.BringToFront()
+        $form.Text = 'Foreground typing check'
+    } else {
+        $left = if ($Pane -eq 'Left') { $x - $width - 20 } else { $x + 4 }
+        $form.Location = [Drawing.Point]::new($left, 72)
+        $label.AutoSize = $false
+        $label.Text = ''
+        $label.AccessibleName = 'Drawing surface'
+        $label.Bounds = [Drawing.Rectangle]::new(12, 12, ($width - 24), ($height - 92))
+        $label.BackColor = [Drawing.Color]::FromArgb(26, 34, 50)
+        $label.Image = [Drawing.Bitmap]::new($label.Width, $label.Height)
+        $label.BringToFront()
+        $edit.Bounds = [Drawing.Rectangle]::new(12, ($height - 60), ($width - 24), 46)
+        $edit.BringToFront()
+        $script:ink = if ($Pane -eq 'Left') { [Drawing.Color]::FromArgb(250,178,131) } else { [Drawing.Color]::FromArgb(142,204,255) }
+        $label.Add_MouseDown({
+            $script:began = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+            $script:last = $_.Location
+        })
+        $label.Add_MouseMove({
+            if ($script:downs -le $script:ups) { return }
+            $g = [Drawing.Graphics]::FromImage($label.Image)
+            $pen = [Drawing.Pen]::new($script:ink, 5)
+            try {
+                $g.SmoothingMode = 'AntiAlias'
+                $pen.StartCap = $pen.EndCap = 'Round'
+                $g.DrawLine($pen, $script:last, $_.Location)
+                $script:last = $_.Location
+            } finally { $g.Dispose(); $pen.Dispose() }
+            $label.Invalidate()
+        })
+        $label.Add_MouseUp({ $script:ended = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() })
+    }
+}
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 100
 $script:presented = $false
@@ -170,10 +249,25 @@ $timer.Add_Tick({
             switch ($request.action) {
                 'clipboard' { $response.sequence = [OpenCodeCuTest.ClipboardSequence]::GetClipboardSequenceNumber() }
                 'track' { $script:tracking = $true }
+                'pointers' {
+                    $response.visible = @{}
+                    foreach ($letter in 'A','B','C','D','E','F') {
+                        $handle = [OpenCodeCuTest.CursorWindows]::FindWindow([System.Management.Automation.Language.NullString]::Value, "OpenCode window Agent $letter pointer")
+                        $rect = [int[]]::new(4)
+                        if ([OpenCodeCuTest.CursorWindows]::IsWindowVisible($handle) -and [OpenCodeCuTest.CursorWindows]::GetWindowRect($handle, $rect)) {
+                            $response.visible[$letter] = @((($rect[0] + $rect[2]) / 2), (($rect[1] + $rect[3]) / 2))
+                        }
+                    }
+                }
                 'surface' {
                     $point = $label.PointToScreen([Drawing.Point]::Empty)
                     $response.x = $point.X - $form.Left + 8
                     $response.y = $point.Y - $form.Top + 8
+                    if ($Pane) {
+                        $response.interval = @($script:began, $script:ended)
+                        $response.width = $label.Width - 16
+                        $response.height = $label.Height - 16
+                    }
                     $response.counts = @($script:downs, $script:moves, $script:ups, $script:navigation)
                 }
                 'take-focus' { $form.Activate() }

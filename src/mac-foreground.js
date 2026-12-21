@@ -14,7 +14,7 @@ const descriptions = {
   press: 'Press a key or chord, e.g. enter or cmd+l, in the active app. Escape is reserved.',
   focus: 'Activate a regular GUI app by PID or unique visible window title and verify focus.'
 };
-export const foregroundTools = TOOLS.filter(t => !['indicator','background','windows'].includes(t.name))
+export const foregroundTools = TOOLS.filter(t => !['indicator','background','windows','touch_pair'].includes(t.name))
   .map(({name,description,inputSchema}) => ({
     name, description: descriptions[name] ?? description,
     inputSchema: {...inputSchema, properties: {

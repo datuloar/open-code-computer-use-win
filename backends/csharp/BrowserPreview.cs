@@ -188,18 +188,7 @@ public sealed class BrowserPreview : IDisposable
                 g.FillPolygon(fill, points);
             }
             RectangleF tag = new RectangleF(x + (sx > 0 ? offset : -offset - bw), y + (sy > 0 ? offset : -offset - bh), bw, bh);
-            using (GraphicsPath badge = Theme.Pill(tag, Theme.Pxf(Theme.CursorBadgeRadius)))
-            using (SolidBrush fill = new SolidBrush(_accent))
-            using (Pen border = new Pen(Theme.PanelTop, Theme.Pxf(1.3)))
-            using (Font font = Theme.Strong(9))
-            using (StringFormat format = new StringFormat())
-            {
-                g.FillPath(fill, badge);
-                g.DrawPath(border, badge);
-                format.Alignment = format.LineAlignment = StringAlignment.Center;
-                double luminance = (0.299 * _accent.R + 0.587 * _accent.G + 0.114 * _accent.B);
-                g.DrawString("Agent " + _agent, font, luminance < 136 ? Brushes.White : Brushes.Black, tag, format);
-            }
+            Theme.AgentBadge(g, _agent, _accent, tag);
         }
     }
 

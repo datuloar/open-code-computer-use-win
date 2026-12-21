@@ -3,23 +3,37 @@ namespace OpenCodeCu
 
 public static class StateFiles
 {
-    public static readonly string Heartbeat = InTemp("opencode-cu.alive");
+    private static readonly string WindowId = Environment.GetEnvironmentVariable("OPENCODE_CU_WINDOW_ID");
+    public static readonly bool WindowTeam = !string.IsNullOrEmpty(WindowId);
 
-    public static readonly string Ready = InTemp("opencode-cu.ready");
+    private static string Session(string suffix)
+    {
+        if (!WindowTeam) return InTemp("opencode-cu." + suffix);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(WindowId, @"\A[a-f0-9]{32}\z") ||
+            Environment.GetEnvironmentVariable("OPENCODE_CU_OWNER") != "window:" + WindowId)
+            throw new InvalidOperationException("invalid window owner");
+        return InTemp("opencode-cu.window-" + WindowId + "." + suffix);
+    }
 
-    public static readonly string Stop = InTemp("opencode-cu.stop");
+    public static readonly string Heartbeat = Session("alive");
 
-    public static readonly string Touch = InTemp("opencode-cu.touch");
+    public static readonly string Ready = Session("ready");
 
-    public static readonly string Pid = InTemp("opencode-cu.pid");
+    public static readonly string Stop = Session("stop");
 
-    public static readonly string Owner = InTemp("opencode-cu.owner");
+    public static readonly string Touch = Session("touch");
 
-    public static readonly string Mode = InTemp("opencode-cu.mode");
+    public static readonly string Pid = Session("pid");
+
+    public static readonly string Owner = Session("owner");
+
+    public static readonly string Agent = Session("agent");
+
+    public static readonly string Mode = Session("mode");
 
     public static readonly string CursorHidden = InTemp("opencode-cu.cursor");
 
-    public static readonly string Action = InTemp("opencode-cu.action");
+    public static readonly string Action = Session("action");
 
     public static readonly string HumanStop = InTemp("opencode-cu.cancelled");
 
@@ -104,6 +118,8 @@ public static class StateFiles
             }
             catch { }
         }
+        if (WindowTeam && (string.IsNullOrEmpty(target) || !WindowWorker.Running || WindowWorker.Stopping))
+            throw new InvalidOperationException("window agent has stopped");
         if (!alive || AgeSeconds(Heartbeat) >= 5 || StopRequested() || System.IO.File.Exists(HumanStop))
             throw new InvalidOperationException("the on-screen indicator is not running or the human stopped control");
         if (Read(Ready) != owner)

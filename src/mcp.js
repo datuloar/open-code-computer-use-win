@@ -18,9 +18,10 @@ import {
   sleep,
   useHost,
 } from './backend.js';
-import { controlArgs, controlRole, findCommand, requireCommandAccess } from './commands.js';
+import { controlArgs, controlRole, findCommand, requireCommandAccess, touchPairArgs } from './commands.js';
 import { backgroundActions, backgroundCli, backgroundImage, backgroundWrites, isBrowserStart, isBrowserTarget, isTabStart, parseBackground } from './background.js';
 import { BrowserSession } from './browser-session.js';
+import { windowDriver } from './window-team.js';
 import { BrowserPool } from './browser-pool.js';
 import { ControlLease, isolatedCall } from './control-lease.js';
 import { TabSession } from './tab-session.js';
@@ -33,6 +34,7 @@ const MAX_WAIT_SECONDS = 30;
 const BACKGROUND_ONLY = (process.env.OPENCODE_CU_BACKGROUND_ONLY ?? '0') !== '0';
 const OWNER = process.env.OPENCODE_CU_OWNER || `mcp:${randomUUID()}`;
 const pool = process.env.OPENCODE_CU_ROUTED === '1' ? new BrowserPool(OWNER) : null;
+const native = pool && process.platform === 'win32' ? windowDriver() : null;
 const requests = new Map();
 let activeRequest = null;
 let runningHost = null;
@@ -51,6 +53,7 @@ async function stopOwnedIndicator() {
 
 const INSTRUCTIONS =
   'For concurrent work use background bind with pid, edge/chrome with url for a temporary browser or edge_tab/chrome_tab with the exact HTTPS origin of a user-shared tab. Use follow with a same-origin hyperlink ref, keep the target and use the fresh refs. Never fall back to foreground input. ' +
+  'For visible Windows turns use one full MCP client per worker. Start indicator with agent A-F, reobserve, tap or click, verify and stop before the next worker starts. ' +
   'Windows desktop control. Use physical screen pixels. Read first. ui_tree/find list controls, ' +
   'read_text is OCR; see gives local visual answers as text even to non-vision models. Act with tap ' +
   '(by name) or click (by point), then read again to verify. Input tools start the on-screen ' +
@@ -70,13 +73,13 @@ const target = {
   pid: { type: 'integer' },
 };
 
-const pin = { pid: { type: 'integer', description: 'Require this process' } };
+const pin = { pid: { type: 'integer' } };
 const point = {
   x: { type: 'integer' },
   y: { type: 'integer' },
 };
 
-const role = { role: { type: 'string', description: 'UIA role' } };
+const role = { role: { type: 'string' } };
 const control = { text: { type: 'string' }, ref: { type: 'string' }, ...target, ...role };
 const roleArgs = (args) => args.role === undefined ? [] : ['--role', controlRole(args.role)];
 
@@ -119,9 +122,10 @@ function controlCli(action, args) {
 export const TOOLS = [
   {
     name: 'background',
-    description: 'Bind inactive pid. edge/chrome + url + optional resource lock. Isolated label query on open/navigate/tree, offset on tree. Shared tab follow by ref. capacity + independent jobs recommends a session count.',
+    description: 'Bind inactive pid. edge/chrome + url + optional resource lock. Filter labels with query, page with offset. Shared tab follow by ref. capacity + jobs sizes teams.',
     inputSchema: schema({
       action: { type: 'string', enum: backgroundActions }, ...target, target: { type: 'string' },
+      ...(native ? { parallel: { type: 'boolean' } } : {}),
       url: { type: 'string', maxLength: 4096 }, resource: { type: 'string' },
       jobs: { type: 'integer', minimum: 0, maximum: 2147483647 },
       query: { type: 'string', maxLength: 100 }, offset: { type: 'integer', minimum: 0, maximum: 2999 },
@@ -133,13 +137,13 @@ export const TOOLS = [
   },
   {
     name: 'see',
-    description: 'Ask local vision about a screen region. Returns text.',
+    description: 'Ask local vision about a region.',
     inputSchema: schema({ question: { type: 'string', maxLength: 2000 }, ...region }, ['question']),
     cli: (args) => ['see', args.question, ...regionArgs(args, '--region')],
   },
   {
     name: 'ui_tree',
-    description: 'UIA controls and physical points. Use numbered for refs.',
+    description: 'UIA controls and points. Use numbered for refs.',
     inputSchema: schema({
       ...target,
       numbered: { type: 'boolean' },
@@ -161,20 +165,20 @@ export const TOOLS = [
   },
   {
     name: 'tap',
-    description: 'Click by unique text or full tree ref. invoke activates a visible UIA button without moving the mouse. Verify before retry.',
+    description: 'Click by name or full ref. invoke uses UIA on a visible button. Verify before retry.',
     inputSchema: schema({ ...control, method: { type: 'string', enum: ['click', 'invoke'] } }),
     gated: true,
     cli: (args) => controlCli(args.method === 'invoke' ? 'invoke' : 'tap', args),
   },
   {
     name: 'highlight',
-    description: 'Show a visible control by text or full ref for two seconds without input.',
+    description: 'Highlight a control by text or ref without input.',
     inputSchema: schema(control),
     cli: (args) => controlCli('highlight', args),
   },
   {
     name: 'read_text',
-    description: 'Windows OCR with a point per line. Crop to the relevant region.',
+    description: 'Cropped Windows OCR with points.',
     inputSchema: schema({ ...region, lang: { type: 'string', description: 'en-US, ru, ...; default user language' } }),
     cli: (args) => ['read', ...regionArgs(args, '--region'), ...(args.lang ? ['--lang', String(args.lang)] : [])],
   },
@@ -187,7 +191,7 @@ export const TOOLS = [
   },
   {
     name: 'click',
-    description: 'Click fresh screen coordinates. Prefer tap for named controls.',
+    description: 'Click fresh coordinates. Prefer tap by name.',
     inputSchema: schema(
       { ...point, ...pin, button: { type: 'string', enum: ['left', 'right', 'middle', 'double', 'triple'] } },
       ['x', 'y'],
@@ -197,20 +201,27 @@ export const TOOLS = [
   },
   {
     name: 'move',
-    description: 'Move pointer for hover menus or tooltips.',
+    description: 'Hover at a point.',
     inputSchema: schema(point, ['x', 'y']),
     gated: true,
     cli: (args) => ['move', round(args.x, 'x'), round(args.y, 'y')],
   },
   {
     name: 'drag',
-    description: 'Drag between two observed screen points.',
+    description: 'Drag between observed points.',
     inputSchema: schema(
-      { ...point, to_x: { type: 'integer' }, to_y: { type: 'integer' } },
+      { ...point, ...pin, to_x: { type: 'integer' }, to_y: { type: 'integer' } },
       ['x', 'y', 'to_x', 'to_y'],
     ),
     gated: true,
     cli: (args) => ['drag', round(args.x, 'x'), round(args.y, 'y'), round(args.to_x, 'to_x'), round(args.to_y, 'to_y')],
+  },
+  {
+    name: 'touch_pair',
+    description: 'Simultaneous foreground touch in two visible windows. Each string is "target frame x y to_x to_y" from a fresh local capture. Verify both.',
+    inputSchema: schema({ a: { type: 'string' }, b: { type: 'string' } }, ['a', 'b']),
+    gated: true,
+    cli: ({ a, b }) => ['touch-pair', ...touchPairArgs(a, b)],
   },
   {
     name: 'scroll',
@@ -279,11 +290,12 @@ export const TOOLS = [
   },
   {
     name: 'indicator',
-    description: 'Input starts control automatically. Stop before other tools or replies, even on failure.',
+    description: 'Auto-starts on input. Start with agent for visible turns. Stop before leaving.',
     inputSchema: schema(
       {
         action: { type: 'string', enum: ['start', 'stop'] },
-        hide_cursor: { type: 'boolean', description: 'replace the human pointer with the drawn marker' },
+        agent: { type: 'string', enum: ['A', 'B', 'C', 'D', 'E', 'F'] },
+        hide_cursor: { type: 'boolean', description: 'replace the pointer' },
       },
       ['action'],
     ),
@@ -295,7 +307,8 @@ export const TOOLS = [
       }
       if (args.action !== 'start') throw new ToolError('action must be start or stop');
       refuseAfterHumanStop();
-      return startIndicator(Boolean(args.hide_cursor));
+      if (args.agent && indicatorIsUp()) throw new ToolError('stop the previous turn before starting a labelled one');
+      return startIndicator(Boolean(args.hide_cursor), undefined, args.agent);
     },
   },
 ];
@@ -334,13 +347,13 @@ function refuseAfterHumanStop() {
   }
 }
 
-async function startIndicator(hideCursor, target) {
+async function startIndicator(hideCursor, target, agent) {
   if (indicatorIsUp() && indicatorOwner() !== OWNER)
     throw new ToolError('another computer-use client owns the desktop; wait for it to stop');
   if (indicatorIsUp() && indicatorMode() !== (target ? 'background ' + target : 'drive'))
     throw new ToolError('stop the current indicator before switching modes or windows');
   refuseAfterHumanStop();
-  return runCli(['overlay', ...(target ? ['--background', target] : []), ...(hideCursor ? ['--hide-cursor'] : [])]);
+  return runCli(['overlay', ...(agent ? ['--agent', agent] : []), ...(target ? ['--background', target] : []), ...(hideCursor ? ['--hide-cursor'] : [])]);
 }
 
 async function ensureIndicator(target) {
@@ -415,6 +428,19 @@ async function callTool(name, args, signal, lease) {
   const input = args === undefined ? {} : args;
   validateArguments(tool.inputSchema, input);
   signal?.throwIfAborted();
+  if (native && name === 'background' && ['sessions', 'capacity'].includes(input.action) && input.parallel) {
+    const { parallel, ...local } = input;
+    backgroundCli(local);
+    const value = input.action === 'capacity' ? await native.capacity(input.jobs) : native.status();
+    return { content: [{ type: 'text', text: JSON.stringify(value) }] };
+  }
+  if (native && lease?.kind() === 'window') {
+    if (name === 'indicator' && input.action === 'stop') return native.stop(lease);
+    if (name !== 'background') throw new ToolError('only window-local actions are available');
+    const { parallel, ...local } = input;
+    if (local.action === 'bind' ? !parallel : parallel !== undefined) throw new ToolError('Use parallel only on bind');
+    return native.run(lease, local, signal);
+  }
   if (name === 'background' && ['sessions', 'capacity'].includes(input.action)) {
     backgroundCli(input);
     if (pool && input.action === 'capacity')
@@ -449,7 +475,8 @@ async function callTool(name, args, signal, lease) {
     if (name === 'type' || name === 'press') guard = await ps(['keyboard-target', pid]);
     if (name === 'tap' && !indicatorReady()) guard = await ps(['control-target', ...controlArgs(argv.slice(1))]);
     if (name === 'click') guard = await ps(['point-target', argv[1], argv[2], pid]);
-    if (name === 'drag') guard = await ps(['drag-target', ...argv.slice(1)]);
+    if (name === 'touch_pair') guard = await ps(['touch-check', ...argv.slice(1)]);
+    if (name === 'drag') guard = await ps(['drag-target', ...argv.slice(1), pid]);
     signal?.throwIfAborted();
   }
   lease?.require('desktop');
@@ -516,6 +543,7 @@ function route(params, request) {
   const status = name === 'background' && ['sessions', 'capacity'].includes(input?.action);
   const stop = name === 'indicator' && input?.action === 'stop';
   const lease = pool && Object.hasOwn(input ?? {}, '_cu') ? new ControlLease(OWNER, input._cu) : null;
+  const windowCall = native && lease?.kind() === 'window';
   const web = pool && (isolatedCall(name, input) || stop && lease?.kind() === 'web');
   const browserAccess = name === 'background' && isBrowserTarget(input?.target);
   if (pool && !status && (request.changesControl || browserAccess || stop || lease)) {
@@ -524,11 +552,11 @@ function route(params, request) {
         return { result: { content: [{ type: 'text', text: 'STOPPED (no session)' }] } };
       throw new ToolError('OpenCode session binding required');
     }
-    lease.require(web ? 'web' : 'desktop');
+    lease.require(windowCall ? 'window' : web ? 'web' : 'desktop');
   }
   const args = lease ? { ...input } : input;
   if (lease) delete args._cu;
-  return { name, args, lease, parallel: status || web, status };
+  return { name, args, lease, parallel: status || web || windowCall, windowCall, status };
 }
 
 export async function handle(message) {
@@ -593,7 +621,8 @@ export async function handle(message) {
           }
           if (closing) throw new ToolError('the MCP connection is closing');
           if (routeInfo.result) return success(id, routeInfo.result);
-          if (!status && (parallel ? activeRequest : pool?.active))
+          const busy = routeInfo.windowCall ? pool?.active : native?.slots.size && name !== 'windows';
+          if (!status && (busy || (parallel ? activeRequest : pool?.active)))
             throw new ToolError('stop the previous mode before switching');
           if (!parallel) {
             if (lease) {
@@ -663,7 +692,7 @@ export function serve() {
   const shutdown = () => {
     if (closing) return;
     closing = true;
-    const cleanup = Promise.allSettled([closeBrowser(), pool?.closeAll()]);
+    const cleanup = Promise.allSettled([closeBrowser(), pool?.closeAll(), native?.close()]);
     for (const request of requests.values()) request.controller.abort(new ToolError('the MCP connection closed'));
     requestIndicatorStop(OWNER);
     setTimeout(() => { host.kill(); useHost(null); }, 1000);

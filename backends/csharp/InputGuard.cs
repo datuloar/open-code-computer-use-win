@@ -38,10 +38,10 @@ public static class InputGuard
         return Window(hit) + "/" + Window(Native.GetAncestor(hit, Native.GA_ROOT), expectedPid);
     }
 
-    public static string DragPreview(int x, int y, int toX, int toY)
+    public static string DragPreview(int x, int y, int toX, int toY, string expectedPid = "")
     {
         InputInjector.ValidatePoint(toX, toY);
-        return Preview(x, y) + "/" + Surface(toX, toY);
+        return Preview(x, y, expectedPid) + "/" + Surface(toX, toY, expectedPid);
     }
 
     public static string Preview(int x, int y, string expectedPid = "")

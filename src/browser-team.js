@@ -23,6 +23,14 @@ const tools = [
   tool('background', 'Isolated browsers only. Check capacity with jobs. Start edge or chrome with url and optional resource lock. Reuse session and target. Read fresh refs with tree. sessions lists progress.', actions, browser),
   tool('indicator', 'Stop only your browser and retire its session. Omit session only for the default browser.', ['stop']),
 ];
+const windowTools = [
+  tool('session', 'Open a private session for one window. Pass its token on every call.', ['open', 'close']),
+  { name: 'windows', description: 'List visible windows and process IDs.', inputSchema: { type: 'object', additionalProperties: false, required: [], properties: {} } },
+  tool('background', 'Bind an inactive window by pid and optional window title. Keep its target. Use numbered refs or fresh capture frames. Verify each change.',
+    fields.action.enum.filter(action => !['chrome', 'edge', 'edge_tab', 'chrome_tab', 'navigate', 'follow'].includes(action)),
+    Object.fromEntries(Object.entries(fields).filter(([key]) => !['url', 'resource', 'query', 'offset', 'parallel'].includes(key)))),
+  tool('indicator', 'Stop only your window session.', ['stop']),
+];
 const text = value => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const failure = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 const success = (id, result) => ({ jsonrpc: '2.0', id, result });
@@ -103,6 +111,7 @@ export async function teamDriver() {
 }
 
 export function teamConnection(driver) {
+  const catalog = driver.native ? windowTools : tools;
   const workers = new Map();
   const pending = new Map();
   let disconnected = false;
@@ -111,7 +120,7 @@ export function teamConnection(driver) {
     if (worker.closing) return worker.closing;
     clearTimeout(worker.expiry);
     worker.controller?.abort();
-    worker.closing = Promise.resolve().then(() => worker.browser?.close()).finally(() => {
+    worker.closing = Promise.resolve().then(() => worker.client?.close()).finally(() => {
       if (workers.get(worker.key) === worker) workers.delete(worker.key);
     });
     return worker.closing;
@@ -125,8 +134,8 @@ export function teamConnection(driver) {
 
   function allocate(key) {
     if (workers.size && (key === undefined || workers.has(undefined)))
-      throw Error('Use a private session per worker or close the default browser first');
-    if (workers.size >= browserLimit()) throw Error('Session limit reached. Close an unused session first.');
+      throw Error('Use a private session per worker or close the default session first');
+    if (workers.size >= (driver.limit ?? browserLimit())) throw Error('Session limit reached. Close an unused session first.');
     const worker = { key };
     workers.set(key, worker);
     refresh(worker);
@@ -134,48 +143,49 @@ export function teamConnection(driver) {
   }
 
   async function call({ name, arguments: input = {} } = {}, controller) {
-    const spec = tools.find(item => item.name === name);
-    if (!spec) throw Error('Only isolated browser tools are available');
+    const spec = catalog.find(item => item.name === name);
+    if (!spec) throw Error(driver.native ? 'Only native window tools are available' : 'Only isolated browser tools are available');
     validateArguments(spec.inputSchema, input);
     const { session, ...args } = input;
     const action = args.action;
+    if (name === 'windows') return text(await driver.windows());
     if (session !== undefined && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(session))
       throw Error('Invalid session');
     if (name === 'session' && action === 'open') {
       if (session !== undefined) throw Error('Open creates a new session');
       return text({ session: allocate(randomUUID()).key });
     }
-    const start = name === 'background' && ['edge', 'chrome'].includes(action);
+    const start = name === 'background' && (driver.native ? action === 'bind' : ['edge', 'chrome'].includes(action));
     let worker = workers.get(session);
     if (session !== undefined && !worker) throw Error('Unknown or expired session');
     if (name === 'indicator' || name === 'session') {
       if (name === 'session' && !session) throw Error('Pass the session to close');
-      if (!worker && workers.size) throw Error('Pass your session to stop its browser');
+      if (!worker && workers.size) throw Error('Pass your session to stop it');
       if (worker) await retire(worker);
       return text({ stopped: true });
     }
     backgroundCli(args);
     if (action === 'capacity') return text(await driver.capacity(args.jobs));
     if (action === 'sessions') return text(driver.status());
-    if (!start && !/^(edge|chrome):[a-f0-9]{32}$/.test(args.target)) throw Error('Use an isolated browser target');
+    if (!driver.native && !start && !/^(edge|chrome):[a-f0-9]{32}$/.test(args.target)) throw Error('Use an isolated browser target');
     if (!worker && start) worker = allocate(undefined);
-    if (!worker || !start && !worker.browser) throw Error('Start your own browser first');
+    if (!worker || !start && !worker.client) throw Error(driver.native ? 'Bind your own window first' : 'Start your own browser first');
     if (worker.closing || worker.controller) throw Error('Wait for the previous call in this session');
-    if (start && worker.browser) throw Error('Stop this browser before starting another');
+    if (start && worker.client) throw Error('Stop this session before starting another');
     worker.controller = controller;
     refresh(worker);
     try {
       if (start) {
         await driver.ready;
         controller.signal.throwIfAborted();
-        worker.browser = driver.open();
+        worker.client = driver.open();
       }
-      const result = await worker.browser.run(args, controller.signal);
+      const result = await worker.client.run(args, controller.signal);
       controller.signal.throwIfAborted();
       refresh(worker);
       return result;
     } catch (error) {
-      if (start || controller.signal.aborted || !worker.browser?.alive()) await retire(worker);
+      if (start || controller.signal.aborted || !worker.client?.alive()) await retire(worker);
       throw error;
     } finally { worker.controller = null; }
   }
@@ -189,9 +199,10 @@ export function teamConnection(driver) {
     if (id === undefined || disconnected) return;
     if (pending.has(id)) return failure(id, -32600, 'Duplicate request id');
     if (method === 'initialize') return success(id, { protocolVersion: '2025-06-18',
-      capabilities: { tools: {} }, serverInfo: { name: 'computer-team', version }, instructions });
+      capabilities: { tools: {} }, serverInfo: { name: driver.native ? 'computer-window-team' : 'computer-team', version },
+      instructions: driver.native ? 'Bind one inactive native window per worker. Use distinct sessions and targets. Never use global input. Check changes and stop each worker. Physical Esc stops all.' : instructions });
     if (method === 'ping') return success(id, {});
-    if (method === 'tools/list') return success(id, { tools });
+    if (method === 'tools/list') return success(id, { tools: catalog });
     if (method !== 'tools/call') return failure(id, -32601, 'Unknown method');
     const controller = new AbortController();
     pending.set(id, controller);

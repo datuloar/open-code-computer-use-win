@@ -35,6 +35,33 @@ test('the tool list stays small enough to send with every request', () => {
   assert.ok(bytes < 7000, `tool definitions grew to ${bytes} bytes`);
 });
 
+test('paired touch validates both local paths before opening the foreground gate', async () => {
+  const { publishedTools, isInputTool } = await import('../src/mcp.js');
+  const spec = publishedTools(false).find(t => t.name === 'touch_pair');
+  assert.equal(isInputTool(spec, {}), true);
+  assert.equal(publishedTools(true).some(t => t.name === 'touch_pair'), false);
+  const a = '110:11:123 ' + 'a'.repeat(24) + ' 120 300 800 301';
+  const b = '120:22:456 ' + 'b'.repeat(24) + ' 200 300 440 500';
+  assert.deepEqual(spec.cli({ a, b }), ['touch-pair', ...a.split(' '), ...b.split(' ')]);
+  for (const bad of [a, b.replace('120:22:456', 'edge:' + 'c'.repeat(32)), b.replace('500', '32768'),
+    b.replace('440 500', '200 300'), b.replace('440', '-8'), b.replace('200', '1'),
+    b.replace('bbbb', '----'), b + ' extra', b.replace('440', '4.4'), '', undefined]) {
+    const response = await request('tools/call', { name: 'touch_pair', arguments: { a, b: bad } });
+    assert.equal(response.result.isError, true);
+    assert.match(response.result.content[0].text, /touch|contact|integer|required|must not be empty|coordinate/i);
+  }
+});
+
+test('desktop agent labels are scoped to full Windows MCP', async () => {
+  const { publishedTools } = await import('../src/mcp.js');
+  const spec = restricted => publishedTools(restricted).find(t => t.name === 'indicator').inputSchema.properties;
+  assert.deepEqual(spec(false).agent.enum, [...'ABCDEF']);
+  assert.equal(spec(true).agent, undefined);
+  const invalid = await request('tools/call', { name: 'indicator', arguments: { action: 'start', agent: 'Z' } });
+  assert.equal(invalid.result.isError, true);
+  assert.match(invalid.result.content[0].text, /agent/);
+});
+
 test('notifications get no answer and unknown methods get a JSON-RPC error', async () => {
   assert.equal(await handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   const response = await request('resources/list', {});

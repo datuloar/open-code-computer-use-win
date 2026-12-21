@@ -329,6 +329,32 @@ async function runClick(args, { guard = '' } = {}) {
   console.log(await input(['click', String(coordinate(args[0], 'x')), String(coordinate(args[1], 'y')), mode, guard]));
 }
 
+export function touchPairArgs(a, b) {
+  function stroke(spec) {
+    if (typeof spec !== 'string' || spec.length > 150) throw new ToolError('expected a touch stroke');
+    const [target, frame, ...points] = spec.trim().split(/\s+/);
+    if (!target || isBrowserTarget(target) || !/^[a-f0-9]{24}$/.test(frame) || points.length !== 4)
+      throw new ToolError('each touch stroke needs a native target, frame and four window-local coordinates');
+    checkTarget(target);
+    const coords = points.map(value => coordinate(value, 'touch coordinate'));
+    if (coords.some(v => v < 2)) throw new ToolError('keep contacts inside the window');
+    if (coords[0] === coords[2] && coords[1] === coords[3]) throw new ToolError('a touch stroke must move');
+    return [target, frame, ...coords.map(String)];
+  }
+  const left = stroke(a), right = stroke(b);
+  if (left[0] === right[0]) throw new ToolError('touch targets must differ');
+  return [...left, ...right];
+}
+
+async function runTouchPair(args, { guard, signal } = {}) {
+  if (args.length !== 12 || brokerIsUp()) throw new ToolError('expected two touch strokes without a broker');
+  const operands = touchPairArgs(args.slice(0, 6).join(' '), args.slice(6).join(' '));
+  const binding = guard || await ps(['touch-check', ...operands]);
+  signal?.throwIfAborted();
+  requireIndicator();
+  console.log(await ps(['touch-pair', ...operands, binding]));
+}
+
 async function runDrag(args, { guard = '' } = {}) {
   const from = [coordinate(args[0], 'x'), coordinate(args[1], 'y')];
   const to = [coordinate(args[2], 'to x'), coordinate(args[3], 'to y')];
@@ -421,9 +447,15 @@ async function runRun(args) {
 export function parseOverlayFlags(args, environment = process.env) {
   const flags = new Set();
   let announce;
+  let agent;
   let background;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
+    if (argument === '--agent') {
+      if (agent || !/^[A-F]$/.test(args[++index])) throw new ToolError('specify one desktop agent A-F');
+      agent = args[index];
+      continue;
+    }
     if (argument === '--background') {
       if (background) throw new ToolError('specify one background target');
       background = checkTarget(args[++index]);
@@ -439,6 +471,8 @@ export function parseOverlayFlags(args, environment = process.env) {
     flags.add(argument);
   }
   const oneShotFlags = [...flags].filter((flag) => flag in ONE_SHOT_FLAGS);
+  if (agent && (oneShotFlags.length || background || flags.has('--quiet')))
+    throw new ToolError('agent requires a visible foreground start');
   if (background && flags.size) throw new ToolError('background mode needs a visible panel and the system cursor');
   if (oneShotFlags.length > 1) throw new ToolError('overlay takes either --stop or --restore-cursor, not both');
   const startFlags = [...flags].filter((flag) => START_FLAGS.includes(flag));
@@ -450,6 +484,7 @@ export function parseOverlayFlags(args, environment = process.env) {
       : parseAnnounceSeconds(environment.OPENCODE_CU_ANNOUNCE_SECONDS, 'OPENCODE_CU_ANNOUNCE_SECONDS')),
     quiet: flags.has('--quiet'),
     hideCursor: flags.has('--hide-cursor'),
+    ...(agent ? { agent } : {}),
     ...(background ? { background } : {}),
     oneShot: oneShotFlags.length === 1 ? ONE_SHOT_FLAGS[oneShotFlags[0]] : null,
   };
@@ -464,6 +499,7 @@ async function runOverlay(args) {
   if (Number.isFinite(humanStopSeconds()))
     throw new ToolError('Physical ESC stopped input. Only the user can run opencode-cu resume in a terminal.');
   const extra = [
+    ...(options.agent ? ['-DesktopAgent', options.agent] : []),
     ...(options.background ? ['-BackgroundTarget', options.background] : []),
     ...(options.quiet ? ['-Quiet'] : []),
     ...(options.hideCursor ? ['-HideCursor'] : []),
@@ -681,6 +717,13 @@ export const COMMANDS = [
     run: runDrag,
   },
   {
+    name: 'touch-pair',
+    args: '<target frame x y to-x to-y> <target frame x y to-x to-y>',
+    summary: 'draw simultaneous touch strokes in two visible windows using local coordinates',
+    gated: true,
+    run: runTouchPair,
+  },
+  {
     name: 'wheel',
     args: '<delta> [<x> <y>] [--horizontal]',
     summary: 'scroll, 120 = one notch, at that point when x y are given',
@@ -756,7 +799,7 @@ export const COMMANDS = [
   },
   {
     name: 'overlay',
-    args: '[--announce N] [--background <target> | --quiet | --hide-cursor]',
+    args: '[--announce N] [--background <target> | --quiet | [--agent A-F] [--hide-cursor]]',
     summary: 'on-screen indicator, ESC stops it; --hide-cursor makes the marker replace the pointer',
     run: runOverlay,
   },

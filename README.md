@@ -23,6 +23,9 @@ session cleanup. You can also run the [CLI](#cli-reference) directly.
 scripted browser sessions. [Run the demo](#two-agents-on-one-canvas) ·
 [See six sessions on one bar](#run-independent-web-tasks-together)
 
+On Windows, agents can also [work in separate apps](#run-agents-in-separate-windows-apps)
+or [draw in two visible Paint windows](#draw-in-two-visible-paint-windows).
+
 > **Try this with your agent**
 > In the inactive Draft editor, append “Reviewed” to the Notes field. Keep my current
 > window focused. Read the field back and stop. If background input fails, tell me.
@@ -205,6 +208,8 @@ bar shows agent labels, countdowns and actions. Use `computer_background` with
 Reserve a resource key for each write job. Stop closes your own browser.
 Physical ESC stops all of them. [Setup and examples](docs/BACKGROUND.md#parallel-browsers)
 
+For visible work in Windows apps, [give each agent a turn with the desktop pointer](docs/MCP.md#visible-windows-turns).
+
 [Set cursor colors and control local previews](docs/BACKGROUND.md#see-where-each-agent-clicked).
 
 ### Two agents on one canvas
@@ -215,6 +220,33 @@ Your Windows pointer stays free.
 
 Run `node test/paint-pair.mjs --watch --english` with Edge and Chrome installed,
 then open the local address printed in the terminal. [How the demo works](docs/BACKGROUND.md#try-the-shared-painting-fixture).
+
+## Run agents in separate Windows apps
+
+Give each OpenCode worker a different inactive window. Ask it to call
+`computer_background` with `{"action":"bind","pid":1234,"parallel":true}` using the
+observed PID. Writes run concurrently. Each agent has a countdown, a coloured pointer
+and a letter from A to F. Keep the windows side by side to see both pointers.
+
+[Other MCP clients](docs/MCP.md#parallel-windows) can use `--window-team`.
+The agents use window messages and accessibility controls. The hardware mouse stays
+with you. Paint brush strokes require visible desktop input. For the background test, run
+`node test/background-desktop.mjs --windows --prepare-focus` from the repository.
+It creates two test canvases and a typing window, checks overlap and closes all three.
+
+## Draw in two visible Paint windows
+
+In full Windows mode, `computer_touch_pair` sends two simultaneous touch strokes.
+One coordinator combines paths from two agents into one Windows input stream. Each
+agent has a coloured pointer, A or B. Paint needs no extension or MCP server.
+
+> Draw mountains in the left Paint and a sailboat in the right Paint. Use a separate
+> agent to plan each drawing. Keep both windows visible. Pair the strokes with
+> computer_touch_pair and verify both canvases after each pair.
+
+This uses the foreground and can change focus. Keep both windows side by side and
+leave the mouse free. Apps can interpret touch as scrolling or ignore it. Test a
+short pair in disposable documents first. [Setup and gesture format](docs/MCP.md#paired-touch-on-windows).
 
 ## Work in a background Windows app
 
@@ -300,6 +332,7 @@ opencode-cu wait-control <text> [--pid N | --title <text>] [--role <role>] [--se
 opencode-cu move <x> <y>
 opencode-cu click <x> <y> [left|right|middle|double|triple]
 opencode-cu drag <x> <y> <to-x> <to-y>
+opencode-cu touch-pair <target frame x y to-x to-y> <target frame x y to-x to-y>
 opencode-cu wheel <delta> [<x> <y>] [--horizontal]
 opencode-cu type <text>
 opencode-cu key <name> [down|up]
@@ -311,7 +344,7 @@ opencode-cu focus <pid> | --title <text>
 opencode-cu wait-window <text> [seconds]
 opencode-cu run <command line>
 opencode-cu broker [start|stop|status]
-opencode-cu overlay [--announce N] [--background <target> | --quiet | --hide-cursor]
+opencode-cu overlay [--announce N] [--background <target> | --quiet | [--agent A-F] [--hide-cursor]]
 opencode-cu resume
 opencode-cu overlay-state
 opencode-cu display

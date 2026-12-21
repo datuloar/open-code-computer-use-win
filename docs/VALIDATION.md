@@ -27,6 +27,8 @@ disconnect cleanup. Run the tests separately from other desktop checks.
 ```powershell
 node src/cli.js self-test
 node test/background-desktop.mjs
+node test/background-desktop.mjs --windows --prepare-focus
+node test/background-desktop.mjs --windows --prepare-focus --routed
 node test/browser-desktop.mjs edge
 node test/browser-desktop.mjs chrome
 node test/parallel-browser.mjs
@@ -51,6 +53,25 @@ Source comparisons do not establish task win rates against other products.
 If Windows denies foreground during setup, `node test/background-desktop.mjs --interactive`
 allows up to a minute to select each test window's title bar. Once the second window
 is active leave focus, clipboard and pointer unchanged. The same assertions apply.
+
+## Windows agents and Paint
+
+Run each `--windows` check separately. The first uses two `--window-team` clients.
+The second routes the same task through OpenCode session hooks. Both draw in two
+fixture windows while a third window holds focus.
+
+For [paired touch](MCP.md#paired-touch-on-windows), use two blank Paint documents
+side by side and test one straight stroke per canvas. Capture each window before
+and after the gesture. Run the following check once for each canvas, replacing the
+filenames and window-local endpoints with the ones from that test.
+
+```powershell
+node test/paint-native.mjs before.png after.png 260 494 770 494
+```
+
+The check reads two equal-sized PNGs. The path must start on white and span at least
+32 pixels along one axis. At least 95% of its sampled pixels must show ink afterward.
+Keep the captures local.
 
 ## Browser latency and text volume
 

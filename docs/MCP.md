@@ -154,18 +154,112 @@ these instructions if your client supports project rules.
 > ambiguous or an action fails, stop and report what happened. Never retry with global
 > input. Call indicator with {"action":"stop"} when finished or on error.
 
+## Parallel windows
+
+On Windows, start a separate local stdio server with
+`node C:\path\to\opencode\mcp.js --window-team`. Replace the path with your checkout.
+Verify that initialization reports `computer-window-team`. Older versions can ignore flags.
+This mode exposes `windows`, `session`, `background` and `indicator`.
+
+1. Use `windows` to identify two inactive applications on the primary display.
+   Call `background` with `{"action":"capacity","jobs":2}`. Use at most `recommended`
+   additional workers. Six is the display limit. The recommendation also considers
+   free memory, logical processors and space for visible countdowns.
+2. On one connection, call `session` with `{"action":"open"}` once per worker. Pass
+   its returned `session` on every worker call. With one stdio process per worker,
+   omit the token and use the default session. No shared key is needed.
+3. Each worker calls `background` with `{"action":"bind","pid":1234}` and its own
+   observed PID. Add `window` to disambiguate by title. Keep its target and refs private.
+   Reads use UI Automation or a window-local capture. The first write reserves that
+   window across processes and starts its own countdown. A second writer is refused.
+4. Send calls sequentially per worker. Use `set` with a current ref for supported fields.
+   For a drag, pass the latest `capture` frame and window-local endpoints in one control.
+   Verify the result before continuing. `sessions` shows this connection's workers.
+5. Call `indicator` with `{"action":"stop"}` for each worker. Disconnecting releases
+   that connection. Physical Esc stops all workers. Focus, minimization or closure
+   revokes control of that app. A covered pointer hides until its target is visible.
+
+In the Windows OpenCode plugin use `computer_background` with `parallel:true` on
+`capacity`, `bind` and `sessions`. The plugin supplies session identity automatically.
+Omit the flag for subsequent actions on a bound target. Each agent calls
+`computer_indicator` with `{"action":"stop"}` when done.
+
+A delivered message does not guarantee that an app drew a line. Inspect a fresh capture.
+Never switch to global input on a background refusal.
+
+## Paired touch on Windows
+
+Use the full Windows server on an interactive desktop for an explicitly authorized
+foreground task. This mode sends two simultaneous finger contacts. It can move focus
+between the windows. The background-only catalog and the two team servers omit this tool.
+
+1. Open two disposable documents side by side on the primary display. Select a brush
+   and colour in each app. Keep both paths visible and one target in front.
+2. Give each worker a different canvas to plan. One coordinator holds the desktop
+   session. It calls `background` with `action: "bind"`, PID and optional title for
+   each target, omitting `parallel`. Read the full `TARGET` identifiers.
+3. Use `background` with `action: "capture"` for each target. Each result includes
+   a PNG and a fresh `FRAME` key. Measure in pixels relative to the top left of that
+   window, including its borders. Pick points inside the canvas, away from edges.
+4. The coordinator calls `touch_pair` (OpenCode `computer_touch_pair`) once with
+   both strokes. Each argument is one space-separated string in the order
+   `target frame x y to_x to_y`. These identifiers are examples.
+
+```json
+{
+  "a": "48210:1234:133900000000000000 62dcf8efde0c25611b09e456 180 480 420 340",
+  "b": "48218:1250:133900000000000010 a8800bb3247b5ca423ca83c1 210 530 580 530"
+}
+```
+
+5. The first gesture starts the normal countdown. Use the default desktop indicator,
+   without a single agent label or cursor replacement. Both A and B appear for the
+   gesture. The two paths start and end together. The coordinator can change palette
+   selections with separate PID-pinned clicks between pairs.
+6. Capture both targets again. Check actual ink along each path and refresh both
+   frame keys before another pair. Stop on focus loss, partial input or ignored touch.
+   Never replay a pair whose outcome is unknown. Call `indicator` with `action: "stop"`
+   when finished. Physical Esc stops input.
+
+The CLI command `touch-pair` takes the same twelve tokens as individual arguments
+with a visible default desktop indicator. The command refuses broker mode, stale
+frames, a repeated target, Chromium bindings and paths crossing another input surface.
+This was tested with two instances of Windows Paint 11.2609.441.0. Other apps may pan,
+zoom or ignore touch. Their handling of touch determines whether a stroke works.
+
+## Visible Windows turns
+
+Use the full Windows server for a visible demonstration in a desktop app. Each worker needs
+its own stdio connection or native OpenCode session. Assign one letter A through F to each
+worker and reserve the desktop for one worker at a time. Other workers can plan their steps
+while they wait. A label identifies the current turn on screen. It grants no permissions.
+
+1. Find the intended window with `windows`. Start `indicator` with `{"action":"start","agent":"A"}`.
+   Wait for the countdown. If another client owns the desktop, wait for that worker to stop.
+2. Check the window again with `ui_tree`. Use `tap` by name with the default click method,
+   or `click` and `drag` with fresh points. The labelled pointer moves to the target.
+   Keyboard input and UI Automation invocations send no mouse click.
+3. Verify what changed and call `indicator` with `{"action":"stop"}`, including on failure.
+   The next worker starts with its own letter and observes the current state from scratch.
+   A physical Esc cancels control. Stop the handoff until the user resumes.
+
+The CLI equivalent is `opencode-cu overlay --agent A`. Use `opencode-cu overlay --stop`
+when finished. [Cursor colors](BACKGROUND.md#see-where-each-agent-clicked) match the browser
+team. The regular unlabelled mode keeps its current movement speed. Background-only clients
+and the browser team server have no foreground start tool.
+
 ## Parallel agents
 
-Use a current checkout of [main](https://github.com/datuloar/open-code-computer-use)
-that contains `src/browser-team.js`. The 1.9.0 archives ignore `--team` and launch the
-ordinary server. Check that the server identifies itself as `computer-team` and lists
-only the three tools below before delegating.
+Use [v1.10.0](https://github.com/datuloar/open-code-computer-use/releases/tag/v1.10.0)
+or later. Version 1.9.0 ignores `--team` and launches the ordinary server. Before
+delegating, check that the server identifies itself as `computer-team` and lists
+only the three tools below.
 
 For independent web tasks on Windows or macOS, register a second stdio server named
 `browser_team`. Use the same Node command and absolute script path as above. Add
 `--team` as a separate argument. This server exposes only `session`, `background` and
-`indicator`. It controls disposable Chrome and Edge profiles. Native input and personal
-tabs stay on the regular server and require exclusive access.
+`indicator`. It controls disposable Chrome and Edge profiles. Use [window teams](#parallel-windows) for native apps.
+Foreground input and shared tabs require exclusive access on the regular server.
 
 | How your client launches MCP | Configuration |
 |---|---|

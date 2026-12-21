@@ -58,6 +58,47 @@ test('team shares only browser capacity and status, never tokens, request IDs or
   } finally { await Promise.all([a.close(), b.close()]); }
 });
 
+test('native team tokens isolate windows, reject global input and cancel just one worker', async () => {
+  let opened = 0;
+  const stopped = [];
+  const c = teamConnection({
+    native: true, limit: 2, windows: () => '[]', capacity: jobs => ({ recommended: Math.min(jobs, 2) }),
+    open() {
+      const n = ++opened;
+      return {
+        alive: () => true,
+        close: () => stopped.push(n),
+        run: (args, signal) => args.action === 'capture'
+          ? new Promise((_, reject) => signal.addEventListener('abort', () => reject(Error('stopped')), { once: true }))
+          : { content: [{ type: 'text', text: String(n) }] },
+      };
+    },
+  });
+  const call = (id, args) => c.handle(request(id, 'background', args));
+  try {
+    assert.equal(value(await c.handle(request(1, 'windows', {}))), '[]');
+    assert.equal(JSON.parse(value(await call(1, { action: 'capacity', jobs: 5 }))).recommended, 2);
+    const one = await session(c), two = await session(c);
+    assert.ok((await c.handle(request(1, 'session', { action: 'open' }))).result.isError);
+    for (const msg of [
+      request(1, 'background', { ...start, ...one }),
+      request(1, 'focus', { pid: 12 }),
+      request(1, 'background', { action: 'bind', pid: 12 }),
+      request(1, 'background', { action: 'bind', pid: 12, ...one, _cu: 'x' }),
+      request(1, 'indicator', { action: 'stop' }),
+    ]) assert.ok((await c.handle(msg)).result.isError);
+    assert.equal(opened, 0);
+    const pair = await Promise.all([call(2, { ...one, action: 'bind', pid: 12 }), call(3, { ...two, action: 'bind', pid: 34 })]);
+    assert.deepEqual(pair.map(value), ['1', '2']);
+    const pending = call(4, { ...one, action: 'capture', target: '1:2:3' });
+    await c.handle({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 4 } });
+    assert.ok((await pending).result.isError);
+    assert.deepEqual(stopped, [1]);
+    assert.equal(value(await call(5, { ...two, action: 'tree', target: '4:5:6' })), '2');
+  } finally { await c.close(); }
+  assert.deepEqual(stopped, [1, 2]);
+});
+
 test('cancellation before capacity is sampled cannot start a browser later', async () => {
   let resolve, opens = 0;
   const connection = teamConnection({ ready: new Promise(done => { resolve = done; }), open() { opens++; } });

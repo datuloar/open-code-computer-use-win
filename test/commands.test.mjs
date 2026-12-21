@@ -11,7 +11,19 @@ import {
   parseShotArgs,
   parseWindowArgs,
   renderHelp,
+  touchPairArgs,
 } from '../src/commands.js';
+
+test('touch-pair is gated and keeps each complete window identity beside its own frame', () => {
+  const command = findCommand('touch-pair');
+  const a = '-10:120:12345 ' + '1'.repeat(24) + ' 2 3 32767 12';
+  const b = '48:120:12345 ' + '2'.repeat(24) + ' 15 16 17 18';
+  assert.equal(commandIsGated(command, []), true);
+  assert.deepEqual(touchPairArgs(a, b), [...a.split(' '), ...b.split(' ')]);
+  assert.throws(() => touchPairArgs(a, b.replace('48:', '-10:')), /differ/);
+  assert.throws(() => touchPairArgs(a.replace('-10:120:12345', '10'), b), /target/);
+  assert.throws(() => touchPairArgs(a, b.replace('17', '9999999999999999999')), /integer/);
+});
 
 test('command names are unique, kebab-case and documented for --help', () => {
   const names = COMMANDS.map((command) => command.name);
@@ -53,7 +65,7 @@ test('the help lists every command and no command that does not exist', () => {
 
 test('only the command that injects input is gated', () => {
   const gated = COMMANDS.filter((command) => command.gated).map((command) => command.name).sort();
-  assert.deepEqual(gated, ['background', 'click', 'clipboard', 'drag', 'focus', 'invoke', 'key', 'keys', 'move', 'run', 'tap', 'type', 'wait-window', 'wheel']);
+  assert.deepEqual(gated, ['background', 'click', 'clipboard', 'drag', 'focus', 'invoke', 'key', 'keys', 'move', 'run', 'tap', 'touch-pair', 'type', 'wait-window', 'wheel']);
 });
 
 test('references require an observed row, tree depth and fingerprint', () => {
@@ -101,6 +113,18 @@ test('overlay flags parse into announce seconds and the one-shot actions', () =>
   });
   assert.equal(parseOverlayFlags(['--stop']).oneShot, 'stop');
   assert.equal(parseOverlayFlags(['--restore-cursor']).oneShot, 'restore-cursor');
+});
+
+test('a visible agent label belongs to one foreground turn', () => {
+  for (const agent of 'ABCDEF') {
+    const options = parseOverlayFlags(['--agent', agent], {});
+    assert.equal(options.agent, agent);
+    assert.equal(options.hideCursor, false);
+    assert.equal(options.announce, 3);
+  }
+  for (const bad of [[], ['a'], ['A B'], ['G'], ['A', '--agent', 'B'], ['A', '--quiet'],
+    ['A', '--stop'], ['A', '--restore-cursor'], ['A', '--background', '1:2:3']])
+    assert.throws(() => parseOverlayFlags(['--agent', ...bad]), /agent/);
 });
 
 test('overlay rejects nonsense, out-of-range announcements and mixed intents', () => {

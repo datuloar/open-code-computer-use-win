@@ -17,6 +17,28 @@ It does not restrict unrelated OpenCode tools, other MCP servers or the user's t
 
 ![Background countdown, active session and append action](background-indicator.png)
 
+## Parallel native windows
+
+For two independent native apps, ask the coordinator to identify each PID and pass one
+to each worker. In OpenCode, call `computer_background` with
+`{"action":"capacity","parallel":true,"jobs":2}`. Give each worker a separate
+OpenCode session. Start up to `recommended` workers and wait at zero. Use
+`{"action":"bind","pid":1234,"parallel":true}` once per worker. Continue with the
+[native sequence](#native-mcp-sequence) below, omitting `parallel` on window actions.
+Use `{"action":"sessions","parallel":true}` for status. Other clients can use
+[the window team server](MCP.md#parallel-windows).
+
+Each writer owns a separate indicator and a pointer marked A through F. The arrow shows
+the local destination of a control action or drag. A click pulse follows the window's
+acknowledgement of a button press. A covered point has no visible arrow. Moving the
+physical mouse does not steer these pointers. Apps can ignore synthetic messages, open
+dialogs or change focus. Verify each result and keep writes to one document sequential.
+
+Run `node test/background-desktop.mjs --windows --prepare-focus` on Windows for a
+two-canvas test. Add `--routed` to exercise OpenCode hooks. The setup may start a
+foreground countdown to activate its own typing fixture. It stops that session before
+binding the canvases. Leave the mouse still while the test compares positions.
+
 ## Parallel browsers
 
 ![One compact bar with six browser sessions and a single Escape hint](browser-agents.png)
@@ -125,7 +147,8 @@ merges the layers. No personal profiles or model provider are used.
 The test leaves `replay.html`, `strokes.json`, `poster.png`, `canvas.png` and `report.json` in a new
 `dist/paint-*` directory. The offline viewer replays the recorded coordinates at a readable
 pace and interpolates travel between strokes. It can pause, seek and export the canvas.
-This tests shared web content. Native Microsoft Paint still requires exclusive desktop input.
+This tests shared web content. For two native Paint windows, use
+[paired touch](MCP.md#paired-touch-on-windows) in a dedicated foreground session.
 
 ## Share a signed-in tab
 

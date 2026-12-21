@@ -72,7 +72,7 @@ export function createOpenCodeHooks({ owner, node, readOwner = indicatorOwner, s
     entry.stopping = (async () => {
       entry.lease.revoke();
       for (let attempt = 0; attempt < 200; attempt++) {
-        const ownsDesktop = !entry.web && readOwner() === owner;
+        const ownsDesktop = !entry.web && !entry.native && readOwner() === owner;
         if (ownsDesktop) stop(owner);
         if (!entry.lease.active() && !ownsDesktop) return forget(entry);
         await pause(50);
@@ -107,7 +107,7 @@ export function createOpenCodeHooks({ owner, node, readOwner = indicatorOwner, s
       const status = tool?.name === 'background' && ['sessions', 'capacity'].includes(output.args?.action);
       for (const entry of sessions.values()) {
         if (!entry.stopping && !entry.pending && !entry.lease.active()
-            && (!entry.lease.kind() || (!entry.web && readOwner() !== owner))) {
+            && (!entry.lease.kind() || (!entry.web && !entry.native && readOwner() !== owner))) {
           entry.lease.revoke();
           forget(entry);
         }
@@ -117,23 +117,28 @@ export function createOpenCodeHooks({ owner, node, readOwner = indicatorOwner, s
       if (!id) throw new Error('OpenCode session identity is required');
       if (entry?.stopping) throw new Error('wait for this session to stop');
       const web = isolatedCall(tool?.name, output.args);
+      const startingWindow = tool?.name === 'background' && output.args?.action === 'bind' && output.args.parallel === true;
+      const native = startingWindow || Boolean(entry?.native && tool?.name === 'background' && !web);
       const startingWeb = web && ['edge', 'chrome'].includes(output.args.action);
       if (entry?.pending && !stopCall) throw new Error('wait for the previous input call in this session');
-      if (entry && !stopCall && entry.web !== web)
+      if (entry && !stopCall && (entry.web !== web || entry.native !== native))
         throw new Error('stop this session before switching modes');
-      if (!entry && sessions.size && !(web && [...sessions.values()].every(s => s.web)))
+      if (!entry && sessions.size && !(web && [...sessions.values()].every(s => s.web))
+          && !((native || tool?.name === 'windows') && [...sessions.values()].every(s => s.native)))
         throw new Error('another OpenCode session is using the desktop; wait for it to finish');
       if (web && !entry && !startingWeb) throw new Error('unknown browser session; start your own browser');
       if (entry && startingWeb) throw new Error('stop this browser before starting another');
-      if (!entry && startsInput) {
+      if (entry && startingWindow) throw new Error('stop this window before binding another');
+      if (!entry && (startsInput || startingWindow)) {
         if (web && sessions.size >= max) throw new Error('isolated browsers are busy; wait for a session to finish');
-        const lease = ControlLease.create(owner, web ? 'web' : 'desktop');
-        entry = { id, web, lease };
+        if (native && sessions.size >= 6) throw new Error('window agents are busy');
+        const lease = ControlLease.create(owner, web ? 'web' : native ? 'window' : 'desktop');
+        entry = { id, web, native, lease };
         sessions.set(id, entry);
       }
       if (entry) {
         output.args._cu = entry.lease.id;
-        if (startsInput) entry.pending = true;
+        if (startsInput || native) entry.pending = true;
       }
     },
     'tool.execute.after': async input => {
@@ -142,7 +147,7 @@ export function createOpenCodeHooks({ owner, node, readOwner = indicatorOwner, s
       delete input.args._cu;
       entry.pending = false;
       if (input.tool === 'computer_indicator' && input.args.action === 'stop'
-          || !entry.lease.active() && (entry.web || readOwner() !== owner))
+          || !entry.lease.active() && (entry.web || entry.native || readOwner() !== owner))
         await stopSession(input.sessionID);
     },
     event: async ({ event }) => {

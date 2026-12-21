@@ -113,6 +113,29 @@ test('independent browser leases survive sibling compaction and reject forged ro
   } finally { await hooks.dispose(); }
 });
 
+test('window leases bind before reading and release independently on idle or tool switch', async () => {
+  const owner = 'native-pair';
+  const hooks = createOpenCodeHooks({ owner, readOwner: () => owner, stop: () => assert.fail('global stop') });
+  const bind = async (sessionID, pid) => {
+    const args = { action: 'bind', parallel: true, pid };
+    await hooks['tool.execute.before']({ sessionID, tool: 'computer_background' }, { args });
+    return new ControlLease(owner, args._cu);
+  };
+  try {
+    const [a, b] = await Promise.all([bind('a', 1), bind('b', 2)]);
+    assert.notEqual(a.id, b.id);
+    assert.equal(a.kind(), 'window');
+    assert.equal(b.kind(), 'window');
+    await assert.rejects(bind('a', 3), /previous input/);
+    await assert.rejects(hooks['tool.execute.before']({ sessionID: 'c', tool: 'computer_click' }, { args: {} }), /another OpenCode/);
+    await hooks.event({ event: { type: 'session.idle', properties: { sessionID: 'a' } } });
+    assert.equal(a.kind(), '');
+    assert.equal(b.kind(), 'window');
+    await hooks['tool.execute.before']({ sessionID: 'b', tool: 'read' }, { args: {} });
+    assert.equal(b.kind(), '');
+  } finally { await hooks.dispose(); }
+});
+
 test('OpenCode guidance fits a bounded context and names only exposed tools', () => {
   const instructions = readFileSync(instructionsPath, 'utf8');
   const skill = readFileSync(new URL('../opencode/SKILL.md', import.meta.url), 'utf8');

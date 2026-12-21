@@ -137,6 +137,12 @@ public static class BackgroundAction
             default:
                 throw new ArgumentException("unsupported background action");
         }
+        if (StateFiles.WindowTeam && !prepare)
+        {
+            InputGuard.Check(expected, guard);
+            Rectangle bounds = window.Bounds();
+            WindowWorker.Aim(window, node.CenterX - bounds.X, node.CenterY - bounds.Y);
+        }
         UiTree.RecheckElement(window.Root, node);
         window.CheckNode(node);
         window.Validate(true);

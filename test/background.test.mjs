@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { backgroundActions, backgroundCli, backgroundImage, browserUrl, parseBackground } from '../src/background.js';
 import { isInputTool, publishedTools } from '../src/mcp.js';
 import { parseOverlayFlags as parseOverlay } from '../src/commands.js';
-import { root } from '../src/backend.js';
+import { humanStopSeconds, indicatorIsUp, root } from '../src/backend.js';
 import { ChromiumPipe, browserPath } from '../src/chromium-pipe.js';
 import { BrowserSession } from '../src/browser-session.js';
 import { previewEnabled, previewPacket } from '../src/browser-preview.js';
@@ -219,7 +219,13 @@ test('a missing browser target cannot start a new session or inject input', asyn
   const request = { name: 'background', arguments: { action: 'inspect', ref, target: 'chrome:' + '4'.repeat(32) } };
   const reply = await handle({ jsonrpc: '2.0', id: 33, method: 'tools/call', params: request });
   assert.equal(reply.result.isError, true);
-  assert.match(reply.result.content[0].text, /unknown browser session|another computer-use|blocked during background|ESC stopped/);
+  const message = reply.result.content[0].text;
+  if (indicatorIsUp() && /another computer-use|blocked during background/.test(message)) return;
+  if (Number.isFinite(humanStopSeconds())) {
+    assert.match(message, /^The human pressed ESC \d+s ago .*Do not continue with input\./);
+    return;
+  }
+  assert.match(message, /^unknown browser session/);
 });
 
 test('restricted server rejects hidden calls even if a client ignores tools/list', () => {

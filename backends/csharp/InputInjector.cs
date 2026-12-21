@@ -9,6 +9,7 @@ public static class InputInjector
     private const int SettleMs = 40;
     private const int TapMs = 40;
     private const int DragStepMs = 14;
+    private const uint MoveNoCoalesce = 0x2000;
     private const int MinDragSteps = 10;
     private const int MaxDragSteps = 48;
 
@@ -64,10 +65,12 @@ public static class InputInjector
     {
         ValidatePoint(toX, toY);
         string surface = InputGuard.Surface(fromX, fromY);
+        string destination = InputGuard.Surface(toX, toY);
         if (!string.IsNullOrEmpty(preview)) InputGuard.Check(preview, InputGuard.DragPreview(fromX, fromY, toX, toY));
         MovePointer(fromX, fromY, 90);
         MouseEvent(Native.MOUSEEVENTF_LEFTDOWN, delegate {
             InputGuard.Check(surface, InputGuard.Surface(fromX, fromY));
+            InputGuard.Check(destination, InputGuard.Surface(toX, toY));
             InputGuard.CheckPointer(fromX, fromY);
         });
         try
@@ -78,12 +81,14 @@ public static class InputInjector
             int previousY = fromY;
             for (int step = 1; step <= steps; step++)
             {
-                StateFiles.RequireInput();
-                InputGuard.CheckPointer(previousX, previousY);
                 double progress = Theme.Smooth((double)step / steps);
                 int x = (int)Math.Round(fromX + (toX - fromX) * progress);
                 int y = (int)Math.Round(fromY + (toY - fromY) * progress);
-                if (!Native.SetCursorPos(x, y)) throw new InvalidOperationException("SetCursorPos failed during drag");
+                SendMove(x, y, delegate {
+                    if ((Native.GetAsyncKeyState(1) & 0x8000) == 0)
+                        throw new InvalidOperationException("left button released during drag");
+                    InputGuard.CheckPointer(previousX, previousY);
+                });
                 previousX = x;
                 previousY = y;
                 System.Threading.Thread.Sleep(DragStepMs);
@@ -96,6 +101,23 @@ public static class InputInjector
             MouseEvent(Native.MOUSEEVENTF_LEFTUP);
         }
         Console.WriteLine("DRAGGED " + fromX + "," + fromY + " -> " + toX + "," + toY);
+    }
+
+    private static void SendMove(int x, int y, Action check = null)
+    {
+        Rectangle screen = Screen.PrimaryScreen.Bounds;
+        INPUT move = new INPUT();
+        move.type = Mouse;
+        move.u.mi.dwFlags = Native.MOUSEEVENTF_MOVE | Native.MOUSEEVENTF_ABSOLUTE | MoveNoCoalesce;
+        move.u.mi.dx = AbsolutePixel(x - screen.Left, screen.Width);
+        move.u.mi.dy = AbsolutePixel(y - screen.Top, screen.Height);
+        Send(move, check);
+    }
+
+    private static int AbsolutePixel(int pixel, int extent)
+    {
+        if (pixel < 0 || pixel >= extent) throw new InvalidOperationException("the primary screen changed during pointer movement");
+        return (int)(((long)pixel * 65536 + 32768) / extent);
     }
 
     public static void Wheel(int delta)
@@ -204,8 +226,40 @@ public static class InputInjector
     {
         StateFiles.RequireInput();
         ValidatePoint(x, y);
-        if (!Native.SetCursorPos(x, y)) throw new InvalidOperationException("SetCursorPos failed");
+        string agent = StateFiles.Read(StateFiles.Agent);
+        if (agent.Length == 1 && Theme.AgentLabels.Contains(agent))
+        {
+            Glide(x, y);
+            settleMs = Math.Max(settleMs, Theme.TickMs * 4);
+        }
+        else SendMove(x, y);
         if (settleMs > 0) System.Threading.Thread.Sleep(settleMs);
+    }
+
+    private static void Glide(int x, int y)
+    {
+        POINT start;
+        if (!Native.GetCursorPos(out start)) throw new InvalidOperationException("cannot locate the pointer");
+        ValidatePoint(start.X, start.Y);
+        int dx = x - start.X;
+        int dy = y - start.Y;
+        double distance = Math.Sqrt((double)dx * dx + (double)dy * dy);
+        double duration = Theme.Clamp(distance * 0.6, Theme.GlideMinMs, Theme.GlideMaxMs);
+        Point previous = new Point(start.X, start.Y);
+        Stopwatch clock = Stopwatch.StartNew();
+        while (previous.X != x || previous.Y != y)
+        {
+            double t = Theme.Smooth(clock.Elapsed.TotalMilliseconds / duration);
+            Point next = new Point(start.X + (int)Math.Round(dx * t), start.Y + (int)Math.Round(dy * t));
+            SendMove(next.X, next.Y, delegate {
+                if (Control.MouseButtons != MouseButtons.None)
+                    throw new InvalidOperationException("a mouse button is down; stopped before clicking");
+                InputGuard.CheckPointer(previous.X, previous.Y);
+            });
+            previous = next;
+            if (t >= 1) break;
+            System.Threading.Thread.Sleep(DragStepMs);
+        }
     }
 
     public static void ValidatePoint(int x, int y)

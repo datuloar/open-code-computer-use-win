@@ -19,6 +19,7 @@ public class Indicator : ApplicationContext
     private readonly BackgroundWindow _background;
     private readonly PanelState _state = new PanelState();
 
+    private TouchPreview _touchPreview;
     private EdgeGlow _edge;
     private LayeredWindow _pointer;
     private PanelForm _panel;
@@ -34,11 +35,17 @@ public class Indicator : ApplicationContext
     private long _actionStamp;
     private double _actionAt;
     private bool _ready;
-    private System.Threading.Mutex _ownership;
+    private WindowSeat _ownership;
 
-    public Indicator(bool quiet, int announceSeconds, bool hideCursor, string target)
+    public Indicator(bool quiet, int announceSeconds, bool hideCursor, string target, string agent)
     {
         bool background = !string.IsNullOrEmpty(target);
+        if (!string.IsNullOrEmpty(agent))
+        {
+            if (background || quiet || agent.Length != 1 || Theme.AgentLabels.IndexOf(agent, StringComparison.Ordinal) < 0)
+                throw new ArgumentException("expected a foreground agent A-F");
+            _state.Agent = agent;
+        }
         bool team = background && target.StartsWith("team:");
         if (background)
         {
@@ -60,35 +67,41 @@ public class Indicator : ApplicationContext
                 _state.Background = _background.Label();
             }
         }
-        _ownership = new System.Threading.Mutex(false, "Local\\OpenCodeCuIndicator");
-        bool acquired;
-        try { acquired = _ownership.WaitOne(0); }
-        catch (System.Threading.AbandonedMutexException) { acquired = true; }
-        if (!acquired)
+        if (StateFiles.WindowTeam && _background == null)
+            throw new InvalidOperationException("a window agent requires an inactive native window");
+        _ownership = new WindowSeat(StateFiles.WindowTeam ? _background : null);
+        if (StateFiles.WindowTeam)
         {
-            _ownership.Dispose();
-            _ownership = null;
-            throw new InvalidOperationException("another indicator already owns the desktop");
+            _state.Agent = _ownership.Agent;
+            _state.Background = PanelRenderer.Shorten(_background.ProcessName, 6);
+            _state.Action = "ready";
+            _pointerRenderer = new PointerRenderer(Point.Empty, true, _state.Agent);
         }
         _quiet = quiet;
         _announceSeconds = announceSeconds;
-        if (!background) _pointerRenderer = new PointerRenderer(System.Windows.Forms.Cursor.Position, hideCursor);
-        if (System.IO.File.Exists(StateFiles.CursorHidden)) SystemCursors.Restore();
+        if (!background) _pointerRenderer = new PointerRenderer(System.Windows.Forms.Cursor.Position, hideCursor, _state.Agent);
+        if (!StateFiles.WindowTeam && System.IO.File.Exists(StateFiles.CursorHidden)) SystemCursors.Restore();
 
         StateFiles.Delete(StateFiles.Ready);
         StateFiles.Write(StateFiles.Touch, DateTime.UtcNow.ToString("O"));
         StateFiles.Write(StateFiles.Pid, Process.GetCurrentProcess().Id + " " + StartTicks());
         StateFiles.Write(StateFiles.Owner, Environment.GetEnvironmentVariable("OPENCODE_CU_OWNER") ?? "");
+        if (_state.Agent == null) StateFiles.Delete(StateFiles.Agent);
+        else StateFiles.Write(StateFiles.Agent, _state.Agent);
         StateFiles.Write(StateFiles.Mode, background ? "background " + target : "drive");
         StateFiles.Delete(StateFiles.Action);
         if (hideCursor) SystemCursors.Hide();
+        if (!background && !quiet && !hideCursor && _state.Agent == null)
+            _touchPreview = new TouchPreview(true);
 
         Rectangle screen = Screen.PrimaryScreen.Bounds;
         ShowChrome(screen, team ? target : null);
-        if (!background)
+        if (!background || StateFiles.WindowTeam)
         {
             _pointer = new LayeredWindow(new Rectangle(0, 0, PointerRenderer.Size, PointerRenderer.Size));
-            _pointer.Show();
+            if (_state.Agent != null) _pointer.AccessibleName = "Agent " + _state.Agent + " pointer";
+            if (StateFiles.WindowTeam) _pointer.Text = "OpenCode window " + _pointer.AccessibleName;
+            else _pointer.Show();
         }
 
         _hookProc = OnKeyDown;
@@ -114,6 +127,12 @@ public class Indicator : ApplicationContext
 
     private void ShowChrome(Rectangle screen, string group)
     {
+        if (StateFiles.WindowTeam)
+        {
+            _bar = new TeamBar(_ownership.Tile(screen));
+            UpdatePanel();
+            return;
+        }
         _edge = new EdgeGlow(screen);
         _edge.Show();
         _edge.Present(AnnounceAlpha);
@@ -181,6 +200,7 @@ public class Indicator : ApplicationContext
                 UpdatePanel();
                 StateFiles.Write(StateFiles.Ready, StateFiles.Read(StateFiles.Pid));
                 _ready = true;
+                if (StateFiles.WindowTeam) WindowWorker.Presented();
                 if (_pointerRenderer == null) { _edge.Dispose(); _edge = null; }
                 if (_quiet)
                 {
@@ -191,21 +211,30 @@ public class Indicator : ApplicationContext
                 }
             }
             if (_pointerRenderer == null) return;
+            if (StateFiles.WindowTeam)
+            {
+                WindowWorker.Draw(_background, _pointer, _pointerRenderer);
+                return;
+            }
+            if (_ready && _touchPreview != null) _touchPreview.Tick();
             _pointerRenderer.Track(System.Windows.Forms.Cursor.Position, LeftButtonDown(), RightButtonDown());
             _pointerRenderer.Draw(_pointer);
         }
-        catch
+        catch (Exception error)
         {
-            if (System.IO.File.Exists(StateFiles.CursorHidden)) SystemCursors.Restore();
+            if (StateFiles.WindowTeam) WindowWorker.Fail(error);
+            if (!StateFiles.WindowTeam && System.IO.File.Exists(StateFiles.CursorHidden)) SystemCursors.Restore();
             _finished = true;
         }
     }
 
     private bool StopRequested()
     {
-        if (_finished || StateFiles.StopRequested() || (_background != null && !_background.Inactive()))
+        if (_finished || (StateFiles.WindowTeam && WindowWorker.Stopping) || StateFiles.StopRequested() || (_background != null && !_background.Inactive()))
         {
             StateFiles.Delete(StateFiles.Ready);
+            if (StateFiles.WindowTeam && !_finished && !WindowWorker.Stopping && !StateFiles.StopRequested())
+                WindowWorker.Fail(new InvalidOperationException("target lost its inactive state"));
             if (_escaped) StateFiles.Write(StateFiles.HumanStop, DateTime.UtcNow.ToString("O"));
             StateFiles.Delete(StateFiles.Stop);
             ExitThread();
@@ -253,6 +282,7 @@ public class Indicator : ApplicationContext
 
     private void PresentChrome()
     {
+        if (StateFiles.WindowTeam) { UpdatePanel(); return; }
         if (_panel == null) return;
         double elapsed = _clock.Elapsed.TotalSeconds;
         bool announcing = elapsed < _announceSeconds;
@@ -262,7 +292,7 @@ public class Indicator : ApplicationContext
 
     private void UpdatePanel()
     {
-        if (_panel == null) return;
+        if (_panel == null && !StateFiles.WindowTeam) return;
         double elapsed = _clock.Elapsed.TotalSeconds;
         _state.Announcing = elapsed < _announceSeconds;
         _state.SecondsLeft = SecondsLeft(elapsed);
@@ -271,7 +301,8 @@ public class Indicator : ApplicationContext
             : Theme.Clamp((_announceSeconds - elapsed) / _announceSeconds, 0, 1);
         _state.Pulse = Breath(elapsed);
         _state.ActionOpacity = ActionOpacity(elapsed);
-        _panel.Update(_state);
+        if (StateFiles.WindowTeam) _bar.Update(new PanelState[] { _state });
+        else _panel.Update(_state);
     }
 
     private double ActionOpacity(double elapsed)
@@ -316,20 +347,22 @@ public class Indicator : ApplicationContext
             StateFiles.Delete(StateFiles.Pid);
             StateFiles.Delete(StateFiles.Owner);
             StateFiles.Delete(StateFiles.Mode);
+            StateFiles.Delete(StateFiles.Agent);
             StateFiles.Delete(StateFiles.Touch);
             StateFiles.Delete(StateFiles.Heartbeat);
             StateFiles.Delete(StateFiles.Ready);
             StateFiles.Delete(StateFiles.Action);
-            if (System.IO.File.Exists(StateFiles.CursorHidden)) SystemCursors.Restore();
+            if (!StateFiles.WindowTeam && System.IO.File.Exists(StateFiles.CursorHidden)) SystemCursors.Restore();
             if (_timer != null) { _timer.Stop(); _timer.Dispose(); }
             if (_hook != IntPtr.Zero) Native.UnhookWindowsHookEx(_hook);
+            if (_touchPreview != null) _touchPreview.Dispose();
             if (_pointerRenderer != null) _pointerRenderer.Dispose();
             if (_pointer != null) _pointer.Dispose();
             if (_panel != null) _panel.Dispose();
             if (_browsers != null) foreach (BrowserPanel panel in _browsers) panel.Dispose();
             if (_bar != null) _bar.Dispose();
             if (_edge != null) _edge.Dispose();
-            if (_ownership != null) { _ownership.ReleaseMutex(); _ownership.Dispose(); _ownership = null; }
+            if (_ownership != null) { _ownership.Dispose(); _ownership = null; }
         }
         base.Dispose(disposing);
     }

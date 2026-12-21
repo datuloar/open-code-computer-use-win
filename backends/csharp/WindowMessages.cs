@@ -108,6 +108,12 @@ public static class WindowMessages
         string guard = child.ToInt64() + ":" + start.X + ":" + start.Y + ":" + end.X + ":" + end.Y;
         if (prepare) return guard;
         InputGuard.Check(expected, guard);
+        if (StateFiles.WindowTeam)
+        {
+            WindowWorker.Aim(window, x, y);
+            if (frame != window.Capture(false) || drag && Child(window, bounds, endX, endY) != child)
+                throw new InvalidOperationException("target changed; capture the window again");
+        }
         if (window.Bounds() != bounds || Child(window, bounds, x, y) != child)
             throw new InvalidOperationException("target moved; capture the window again");
         window.Ready();
@@ -119,12 +125,24 @@ public static class WindowMessages
             try
             {
                 Send(window, child, 0x201, 1, position, ref pressed);
+                WindowWorker.Press(true);
                 if (drag)
                 {
                     for (int step = 1; step <= 12; step++)
                     {
                         int dx = start.X + (end.X - start.X) * step / 12;
                         int dy = start.Y + (end.Y - start.Y) * step / 12;
+                        if (StateFiles.WindowTeam)
+                        {
+                            System.Threading.Thread.Sleep(Theme.TickMs);
+                            int px = x + dx - start.X;
+                            int py = y + dy - start.Y;
+                            if (window.Bounds() != bounds || Child(window, bounds, px, py) != child)
+                                throw new InvalidOperationException("window or drag surface changed");
+                            POINT local = Local(child, bounds, px, py);
+                            if (local.X != dx || local.Y != dy) throw new InvalidOperationException("drag surface moved");
+                            WindowWorker.Move(px, py);
+                        }
                         position = dx | (dy << 16);
                         Send(window, child, 0x200, 1, position, ref pressed);
                     }
@@ -133,7 +151,7 @@ public static class WindowMessages
             finally
             {
                 try { if (pressed) Send(window, child, 0x202, 0, position, ref pressed, true); }
-                finally { window.CheckClipboard(clipboard); }
+                finally { WindowWorker.Press(false); window.CheckClipboard(clipboard); }
             }
             window.Validate(true);
         }

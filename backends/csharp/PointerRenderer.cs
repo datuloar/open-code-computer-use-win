@@ -17,6 +17,8 @@ public sealed class PointerRenderer : IDisposable
     private readonly List<Ripple> _ripples = new List<Ripple>();
     private readonly Bitmap _canvas;
     private readonly bool _arrow;
+    private readonly string _agent;
+    private readonly Color _accent;
 
     private PointF _glide;
     private Point _cursor;
@@ -26,10 +28,12 @@ public sealed class PointerRenderer : IDisposable
     private bool _leftWasDown;
     private bool _rightWasDown;
 
-    public PointerRenderer(Point cursor, bool arrow)
+    public PointerRenderer(Point cursor, bool arrow, string agent = null)
     {
         _cursor = cursor;
         _arrow = arrow;
+        _agent = agent;
+        _accent = agent == null ? Theme.FirstAgent : Theme.AgentColor(agent);
         _glide = new PointF(cursor.X, cursor.Y);
         _canvas = Theme.Canvas(Size, Size);
     }
@@ -59,6 +63,16 @@ public sealed class PointerRenderer : IDisposable
             DrawRipples(graphics, center);
             if (_arrow) DrawArrow(graphics, center);
             else DrawRing(graphics, center);
+            if (_agent != null)
+            {
+                Rectangle screen = Screen.PrimaryScreen.Bounds;
+                float offset = Theme.Pxf(Theme.DesktopBadgeOffset);
+                float w = Theme.Pxf(Theme.CursorBadgeWidth);
+                float h = Theme.Pxf(Theme.CursorBadgeHeight);
+                float x = center.X + (_cursor.X + offset + w >= screen.Right ? -offset - w : offset);
+                float y = center.Y + (_cursor.Y + offset + h >= screen.Bottom ? -offset - h : offset);
+                Theme.AgentBadge(graphics, _agent, _accent, new RectangleF(x, y, w, h));
+            }
         }
         window.Present(_canvas, 255);
     }
@@ -113,7 +127,7 @@ public sealed class PointerRenderer : IDisposable
             int alpha = (int)(78 * progress * progress);
             if (alpha <= 2) continue;
             float radius = Theme.Pxf(1.4 + 2.4 * progress);
-            using (SolidBrush dot = new SolidBrush(Theme.Alpha(Theme.FirstAgent, alpha)))
+            using (SolidBrush dot = new SolidBrush(Theme.Alpha(_accent, alpha)))
             {
                 graphics.FillEllipse(dot, local.X - radius, local.Y - radius, radius * 2, radius * 2);
             }
@@ -124,7 +138,7 @@ public sealed class PointerRenderer : IDisposable
     {
         for (int index = 0; index < _ripples.Count; index++)
         {
-            Color accent = _ripples[index].RightClick ? Theme.SecondAgent : Theme.FirstAgent;
+            Color accent = _ripples[index].RightClick && _agent == null ? Theme.SecondAgent : _accent;
             center = new PointF(Size / 2f + _ripples[index].Point.X - _cursor.X, Size / 2f + _ripples[index].Point.Y - _cursor.Y);
             double age = _ripples[index].Age;
             for (int ring = 0; ring < 2; ring++)
@@ -157,7 +171,7 @@ public sealed class PointerRenderer : IDisposable
         float radius = Theme.Pxf(RingRadius + 1.2 * breathe + 3.0 * _flash);
         int core = (int)(120 + 40 * breathe + 90 * _flash);
 
-        using (Pen halo = new Pen(Theme.Alpha(Theme.FirstAgent, (int)(34 + 30 * _flash)), Theme.Pxf(6.5)))
+        using (Pen halo = new Pen(Theme.Alpha(_accent, (int)(34 + 30 * _flash)), Theme.Pxf(6.5)))
         {
             graphics.DrawEllipse(halo, center.X - radius, center.Y - radius, radius * 2, radius * 2);
         }
@@ -165,7 +179,7 @@ public sealed class PointerRenderer : IDisposable
         {
             graphics.DrawEllipse(shadow, center.X - radius, center.Y - radius, radius * 2, radius * 2);
         }
-        using (Pen ring = new Pen(Theme.Alpha(Theme.FirstAgent, Math.Min(235, core)), Theme.Pxf(2.1)))
+        using (Pen ring = new Pen(Theme.Alpha(_accent, Math.Min(235, core)), Theme.Pxf(2.1)))
         {
             graphics.DrawEllipse(ring, center.X - radius, center.Y - radius, radius * 2, radius * 2);
         }
@@ -179,7 +193,7 @@ public sealed class PointerRenderer : IDisposable
     private void DrawArrow(Graphics graphics, PointF tip)
     {
         bool flashing = _flash > 0.05;
-        Color accent = Theme.FirstAgent;
+        Color accent = _accent;
         using (GraphicsPath arrow = ArrowPath(tip))
         {
             float halo = Theme.Pxf(26);

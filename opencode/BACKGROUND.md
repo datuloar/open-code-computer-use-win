@@ -12,7 +12,9 @@ Never bypass a refusal with another controller, shell or foreground input.
   JS routes and _blank. Verify the new heading and discard old refs. Stop on redirect,
   timeout, missing grant or activation. Never replay a transition. Stop leaves the tab open.
 - Inactive window. Pick a pid from computer_windows, bind with pid and optional window
-  title. Stop if active or minimized. Shared tabs and native windows require exclusive use.
+  title. For parallel windows use parallel:true on capacity with jobs, then on bind in
+  each worker. Keep one target per worker. Use sessions with parallel:true for progress.
+  Stop if active or minimized. Shared tabs and ordinary binds stay exclusive.
 
 On one plugin server call capacity with jobs set to the number of unassigned independent
 web jobs. Start up to recommended new sessions. Wait at zero. The additional field is the
