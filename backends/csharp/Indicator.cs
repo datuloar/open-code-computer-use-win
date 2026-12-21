@@ -39,6 +39,7 @@ public class Indicator : ApplicationContext
 
     public Indicator(bool quiet, int announceSeconds, bool hideCursor, string target, string agent)
     {
+        if (!Workspace.Visible()) throw new InvalidOperationException("indicator needs the visible desktop");
         bool background = !string.IsNullOrEmpty(target);
         if (!string.IsNullOrEmpty(agent))
         {
@@ -230,7 +231,7 @@ public class Indicator : ApplicationContext
 
     private bool StopRequested()
     {
-        if (_finished || (StateFiles.WindowTeam && WindowWorker.Stopping) || StateFiles.StopRequested() || (_background != null && !_background.Inactive()))
+        if (_finished || !Workspace.Visible() || (StateFiles.WindowTeam && WindowWorker.Stopping) || StateFiles.StopRequested() || (_background != null && !_background.Inactive()))
         {
             StateFiles.Delete(StateFiles.Ready);
             if (StateFiles.WindowTeam && !_finished && !WindowWorker.Stopping && !StateFiles.StopRequested())

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { backgroundCli } from './background.js';
+import { windowActions, windowFields, windowHelp, windowPlan } from './window-actions.js';
 import { browserLimit } from './browser-capacity.js';
 import { BrowserPool } from './browser-pool.js';
 import { ControlLease } from './control-lease.js';
@@ -26,9 +27,9 @@ const tools = [
 const windowTools = [
   tool('session', 'Open a private session for one window. Pass its token on every call.', ['open', 'close']),
   { name: 'windows', description: 'List visible windows and process IDs.', inputSchema: { type: 'object', additionalProperties: false, required: [], properties: {} } },
-  tool('background', 'Bind an inactive window by pid and optional window title. Keep its target. Use numbered refs or fresh capture frames. Verify each change.',
-    fields.action.enum.filter(action => !['chrome', 'edge', 'edge_tab', 'chrome_tab', 'navigate', 'follow'].includes(action)),
-    Object.fromEntries(Object.entries(fields).filter(([key]) => !['url', 'resource', 'query', 'offset', 'parallel'].includes(key)))),
+  tool('background', windowHelp,
+    windowActions.filter(action => !['chrome', 'edge', 'edge_tab', 'chrome_tab', 'navigate', 'follow'].includes(action)),
+    { ...Object.fromEntries(Object.entries(fields).filter(([key]) => !['url', 'resource', 'query', 'offset', 'parallel'].includes(key))), ...windowFields }),
   tool('indicator', 'Stop only your window session.', ['stop']),
 ];
 const text = value => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] });
@@ -164,7 +165,7 @@ export function teamConnection(driver) {
       if (worker) await retire(worker);
       return text({ stopped: true });
     }
-    backgroundCli(args);
+    if (driver.native) windowPlan(args); else backgroundCli(args);
     if (action === 'capacity') return text(await driver.capacity(args.jobs));
     if (action === 'sessions') return text(driver.status());
     if (!driver.native && !start && !/^(edge|chrome):[a-f0-9]{32}$/.test(args.target)) throw Error('Use an isolated browser target');

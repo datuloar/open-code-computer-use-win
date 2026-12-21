@@ -1,6 +1,6 @@
 {
   "name": "opencode-computer-use",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Local MCP server and CLI for Windows and macOS. Control inactive apps and isolated browsers from MCP clients or the native OpenCode plugin.",
   "type": "module",
   "main": "opencode/plugin.js",

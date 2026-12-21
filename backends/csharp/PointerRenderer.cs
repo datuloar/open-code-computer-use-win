@@ -3,7 +3,7 @@ namespace OpenCodeCu
 
 public sealed class PointerRenderer : IDisposable
 {
-    public static readonly int Size = Theme.Px(260);
+    public static readonly int Size = Theme.Px(StateFiles.WindowTeam ? 360 : 260);
 
     private const int MaxTrail = 14;
     private const int TrailFadeAfterTicks = 5;
@@ -20,6 +20,7 @@ public sealed class PointerRenderer : IDisposable
     private readonly string _agent;
     private readonly Color _accent;
 
+    private float _badgeWidth;
     private PointF _glide;
     private Point _cursor;
     private double _breath;
@@ -67,7 +68,15 @@ public sealed class PointerRenderer : IDisposable
             {
                 Rectangle screen = Screen.PrimaryScreen.Bounds;
                 float offset = Theme.Pxf(Theme.DesktopBadgeOffset);
-                float w = Theme.Pxf(Theme.CursorBadgeWidth);
+                if (_badgeWidth == 0)
+                {
+                    _badgeWidth = Theme.Pxf(Theme.CursorBadgeWidth);
+                    if (!string.IsNullOrEmpty(Theme.WorkerLabel))
+                        using (Font font = Theme.Strong(9))
+                            _badgeWidth = Math.Min(Theme.Pxf(Theme.WorkerBadgeWidth),
+                                graphics.MeasureString(Theme.BadgeTitle(_agent), font).Width + Theme.Pxf(Theme.WorkerLabelPadding));
+                }
+                float w = _badgeWidth;
                 float h = Theme.Pxf(Theme.CursorBadgeHeight);
                 float x = center.X + (_cursor.X + offset + w >= screen.Right ? -offset - w : offset);
                 float y = center.Y + (_cursor.Y + offset + h >= screen.Bottom ? -offset - h : offset);

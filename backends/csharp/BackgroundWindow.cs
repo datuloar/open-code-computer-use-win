@@ -148,7 +148,7 @@ public sealed class BackgroundWindow
         return bounds;
     }
 
-    public string Capture(bool image)
+    public string Capture(bool image, Action<Bitmap> observe = null)
     {
         Validate(false);
         Rectangle bounds = Bounds();
@@ -172,6 +172,7 @@ public sealed class BackgroundWindow
             for (int x = 0; x < frame.Width; x += Math.Max(1, frame.Width / 64))
                 if (frame.GetPixel(x, y) != first) { varied = true; break; }
             if (!varied) throw new InvalidOperationException("blank window capture; use the UIA tree");
+            if (observe != null) observe(frame);
             using (System.IO.MemoryStream buffer = new System.IO.MemoryStream())
             using (SHA256 hash = SHA256.Create())
             {

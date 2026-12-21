@@ -6,6 +6,7 @@ await import('./control-wait.test.mjs');
 await import('./contract.test.mjs');
 await import('./mcp.test.mjs');
 await import('./browser-team.test.mjs');
+await import('./window-actions.test.mjs');
 await import('./host.test.mjs');
 await import('./vision.test.mjs');
 await import('./backend.test.mjs');

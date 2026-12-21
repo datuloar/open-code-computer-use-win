@@ -73,6 +73,33 @@ The check reads two equal-sized PNGs. The path must start on white and span at l
 32 pixels along one axis. At least 95% of its sampled pixels must show ink afterward.
 Keep the captures local.
 
+### Compare serial and concurrent reads
+
+Run `node test/window-bench.mjs 1234 5678` with the process IDs of 2–6 authorized
+visible applications. Each process must have one matching main window. The benchmark
+opens a separate background-only MCP connection per process. It binds once and measures
+six sequential and six parallel rounds of depth-10 tree reads in alternating order.
+The report stores the source fingerprint, counts of element refs and timings in ms.
+It omits window titles, text, PIDs and screenshots. Compare like-for-like counts and
+window states. These timings measure observation only.
+
+### Exercise two real applications
+
+Run `node test/background-desktop.mjs --windows --prepare-focus --real-apps` on
+an idle Windows desktop with 7-Zip File Manager installed under Program Files.
+The test opens two instances in disposable directories and a typing fixture.
+It checks each process and locates the address field by its exact contents.
+Each edit can change the field's reference, so the test reads a fresh tree
+before restoring the directory. It compares ten individual edit calls with four
+batches. Timings include the same readback checks in both cases. It checks focus,
+clipboard sequence and pointer position, and never submits the address. The test
+stops on ambiguity or lost focus. After Esc, close any remaining test windows yourself.
+Add `--routed` to use the OpenCode hooks. Keep reports local.
+
+Run `node src/cli.js workspace --check` separately. It checks allocation, desktop
+visibility, thread attachment and cleanup. Interactive launch, switching back and
+running an app on that desktop need separate checks.
+
 ## Browser latency and text volume
 
 Run `test/efficiency.mjs` separately for Edge and Chrome on an idle Windows desktop.

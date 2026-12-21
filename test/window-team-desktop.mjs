@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createOpenCodeHooks } from '../src/opencode.js';
+import { closeManagers, exerciseManagers, launchManagers, managerField } from './window-apps.mjs';
 import { once } from 'node:events';
 import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,19 @@ const state = () => readdirSync(tmpdir()).filter(f => /^opencode-cu\.window-/.te
 export async function windowsTest({ fixture, pass, report, folder }) {
   const baseline = new Set(state());
   const files = () => state().filter(f => !baseline.has(f));
-  const windows = [await fixture(false, 'Left'), await fixture(false, 'Right')];
+  const real = process.argv.includes('--real-apps');
+  if (real && !process.argv.includes('--prepare-focus')) throw Error('Use --prepare-focus with --real-apps');
+  const windows = [];
+  try {
+    if (real) await launchManagers(folder, windows);
+    else windows.push(await fixture(false, 'Left'), await fixture(false, 'Right'));
+    await exercise({ windows, fixture, pass, report, folder, real, files });
+  } finally {
+    if (real) closeManagers(windows);
+  }
+}
+
+async function exercise({ windows, fixture, pass, report, folder, real, files }) {
   const human = await fixture(true, 'Front');
   await human.send('track');
   const before = await human.send('activity');
@@ -56,12 +69,14 @@ export async function windowsTest({ fixture, pass, report, folder }) {
         if (routed) await hooks['tool.execute.after']({ sessionID, tool, args });
       }
     }
-    const { text } = await call('background', { action: 'bind', pid: app.pid, window: app.title });
+    const { text } = await call('background', { action: 'bind', pid: app.pid, window: app.title, depth: real ? 10 : 6,
+      label: app === windows[0] ? 'Forest' : 'Sea', color: app === windows[0] ? '#84E8AB' : '#81C6FF' });
     const target = /^TARGET (\S+)/.exec(text)?.[1];
-    const ref = /\[(\d+-\d+-[a-f0-9]{16})\]/.exec(text.split('\n').find(row => row.includes('"Test editor"')))?.[1];
-    assert.ok(target && ref, text);
+    let ref = /\[(\d+-\d+-[a-f0-9]{16})\]/.exec(text.split('\n').find(row => row.includes('"Test editor"')))?.[1];
+    assert.ok(target && (real || ref), 'Expected a bound test window');
     const bg = (action, extra = {}, refuse) => call('background', { action, target, ...extra }, refuse);
-    return { target, bg, call, set: (value, refuse) => bg('set', { ref, value }, refuse),
+    if (real) ref = await managerField(app, text, target, bg);
+    return { target, ref, bg, call, set: (value, refuse) => bg('set', { ref, value }, refuse),
       stop: () => call('indicator', { action: 'stop' }) };
   }
   try {
@@ -69,6 +84,10 @@ export async function windowsTest({ fixture, pass, report, folder }) {
     const pair = [a, b];
     await a.bg('tree', { target: b.target }, /bound to this session/);
     if (!routed) await a.call('focus', { pid: windows[0].pid }, /native window tools/);
+    if (real) {
+      await exerciseManagers({ apps: windows, pair, human, before, pass, report });
+      return;
+    }
     const t0 = Date.now();
     const writes = await Promise.all(pair.map((c, i) => c.set(i ? 'Right window' : 'Left window')));
     report.startupMs = Date.now() - t0;
@@ -79,10 +98,27 @@ export async function windowsTest({ fixture, pass, report, folder }) {
     for (const [i, w] of windows.entries())
       assert.equal(readFileSync(join(w.dir, 'text.txt'), 'utf8'), i ? 'Right window' : 'Left window');
     pass('two independent countdowns, labels and verified text writes');
+    const privateText = await Promise.all(pair.map(({ ref, bg }, i) => bg('batch', { steps: [
+      { action: 'copy', ref }, { action: 'set', ref, value: 'temporary' },
+      { action: 'paste', ref, expect: i ? 'Right window' : 'Left window' },
+      { action: 'key', ref, value: 'Ctrl+A' },
+      { action: 'type', ref, value: i ? 'Ocean' : 'Forest', expect: i ? 'Ocean' : 'Forest' },
+    ] })));
+    assert.ok(privateText.every(r => JSON.parse(r.text).completed === 5));
+    pass('private copy, paste and independent verified typing');
     const duplicate = await connect(windows[0]);
     await duplicate.set('blocked', /another agent owns this window/);
     pass('reject a competing writer in another MCP process');
-    const first = (await human.send('pointers')).visible;
+    async function visiblePointers() {
+      const deadline = Date.now() + 1800;
+      do {
+        const { visible } = await human.send('pointers');
+        if (agents.every(letter => visible[letter])) return visible;
+        await sleep(50);
+      } while (Date.now() < deadline);
+      assert.fail('Both worker pointers must be visible over the test windows');
+    }
+    const first = await visiblePointers();
     const surfaces = await Promise.all(windows.map(w => w.send('surface')));
     const frames = await Promise.all(pair.map(c => c.bg('capture')));
     await Promise.all(pair.map((c, i) => {
@@ -95,9 +131,8 @@ export async function windowsTest({ fixture, pass, report, folder }) {
     const [l, r] = events.map(e => e.interval);
     report.overlapMs = Math.min(l[1], r[1]) - Math.max(l[0], r[0]);
     assert.ok(report.overlapMs > 0, 'native drags did not overlap');
-    const last = (await human.send('pointers')).visible;
+    const last = await visiblePointers();
     for (const [i, letter] of agents.entries()) {
-      assert.ok(first[letter] && last[letter], 'agent ' + letter + ' cursor not visible');
       assert.notDeepEqual(first[letter], last[letter]);
       const { bounds } = await windows[i].send('window-state');
       const surface = surfaces[i];
@@ -112,6 +147,15 @@ export async function windowsTest({ fixture, pass, report, folder }) {
       writeFileSync(join(folder, 'window-' + i + '.png'), Buffer.from(pic.data, 'base64'));
     }
     pass('native drag overlap ' + report.overlapMs + ' ms and changed window pixels');
+    const receipts = await Promise.all(pair.map((c, i) => {
+      const { x, y, width, height } = surfaces[i];
+      return c.bg('stroke', { frame: pictures[i].text.split(' ')[1],
+        value: [x, y + Math.floor(height / 2), x + Math.floor(width / 2), y, x + width, y + Math.floor(height / 2)].join(' ') });
+    }));
+    assert.ok(receipts.every(r => /DELIVERED stroke CHANGED near path/.test(r.text)));
+    await b.set('unreviewed', /prior action may have run/);
+    await b.bg('capture');
+    pass('three-point strokes, pixel comparison and mandatory review before further input');
     await a.stop();
     assert.equal(files().filter(f => f.endsWith('.ready')).length, 1);
     await b.set('Completed');

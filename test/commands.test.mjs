@@ -23,6 +23,11 @@ test('touch-pair is gated and keeps each complete window identity beside its own
   assert.throws(() => touchPairArgs(a, b.replace('48:', '-10:')), /differ/);
   assert.throws(() => touchPairArgs(a.replace('-10:120:12345', '10'), b), /target/);
   assert.throws(() => touchPairArgs(a, b.replace('17', '9999999999999999999')), /integer/);
+  const path = b + ' 22 17 45 70';
+  assert.deepEqual(touchPairArgs(path, a), [...path.split(' '), ...a.split(' ')]);
+  assert.doesNotThrow(() => touchPairArgs(a, b + ' 15 16'));
+  for (const suffix of [' 17 18', ' 9', ' 40000 2', ' 32767 25', ' 2 3 4 5'.repeat(16)])
+    assert.throws(() => touchPairArgs(a, b + suffix));
 });
 
 test('command names are unique, kebab-case and documented for --help', () => {

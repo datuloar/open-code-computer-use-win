@@ -86,12 +86,42 @@ public static class WindowMessages
     }
 
     public static string Pointer(BackgroundWindow window, string action, string frame, int x, int y, int endX, int endY,
-        bool prepare, string expected)
+        bool prepare, string expected, string path)
     {
         window.Validate(true);
         Rectangle bounds = window.Bounds();
         if (string.IsNullOrEmpty(frame) || frame != window.Capture(false))
             throw new InvalidOperationException("stale background frame; capture this window again");
+        List<Point> samples = new List<Point>();
+        if (action == "stroke")
+        {
+            string[] coords = path.Split(' ');
+            if (coords.Length < 4 || coords.Length > 64 || coords.Length % 2 != 0)
+                throw new ArgumentException("expected 2-32 local points");
+            for (int i = 0; i < coords.Length; i += 2)
+            {
+                Point p = new Point(int.Parse(coords[i]), int.Parse(coords[i+1]));
+                Local(window.Handle, bounds, p.X, p.Y);
+                if (i == 0) { x = p.X; y = p.Y; }
+                else
+                {
+                    Point prev = samples.Count == 0 ? new Point(x, y) : samples[samples.Count - 1];
+                    int span = Math.Max(Math.Abs(p.X - prev.X), Math.Abs(p.Y - prev.Y));
+                    if (span == 0) throw new ArgumentException("consecutive stroke points must differ");
+                    int ticks = Math.Min(12, (span + 11) / 12);
+                    for (int n = 1; n <= ticks; n++)
+                        samples.Add(new Point(prev.X + (p.X - prev.X) * n / ticks, prev.Y + (p.Y - prev.Y) * n / ticks));
+                }
+            }
+            if (samples.Count > 120) throw new ArgumentException("stroke too long; split into shorter paths");
+            endX = samples[samples.Count - 1].X;
+            endY = samples[samples.Count - 1].Y;
+        }
+        else if (action == "drag")
+        {
+            for (int i = 1; i <= 12; i++)
+                samples.Add(new Point(x + (endX - x) * i / 12, y + (endY - y) * i / 12));
+        }
         IntPtr child = Child(window, bounds, x, y);
         StringBuilder name = new StringBuilder(256);
         if (Native.GetClassName(child, name, name.Capacity) == 0) throw new InvalidOperationException("unknown native control");
@@ -101,17 +131,23 @@ public static class WindowMessages
             type == "listbox" || type == "syslistview32" || type == "systreeview32" || type == "sysheader32")
             throw new InvalidOperationException("this control may take focus on pointer input; use its numbered ref");
         POINT start = Local(child, bounds, x, y);
-        bool drag = action == "drag";
+        bool drag = samples.Count != 0;
         POINT end = drag ? Local(child, bounds, endX, endY) : start;
-        if (drag && Child(window, bounds, endX, endY) != child)
-            throw new InvalidOperationException("background drag must stay inside one native control");
-        string guard = child.ToInt64() + ":" + start.X + ":" + start.Y + ":" + end.X + ":" + end.Y;
+        foreach (Point p in samples)
+        {
+            if (Child(window, bounds, p.X, p.Y) != child)
+                throw new InvalidOperationException("background drag must stay inside one native control");
+            Local(child, bounds, p.X, p.Y);
+        }
+        string guard = child.ToInt64() + ":" + start.X + ":" + start.Y + ":" + end.X + ":" + end.Y + ":" + path;
         if (prepare) return guard;
         InputGuard.Check(expected, guard);
+        WindowEvidence evidence = null;
         if (StateFiles.WindowTeam)
         {
+            evidence = new WindowEvidence(bounds.Size, new Point(x, y), samples);
             WindowWorker.Aim(window, x, y);
-            if (frame != window.Capture(false) || drag && Child(window, bounds, endX, endY) != child)
+            if (frame != window.Capture(false, evidence.Observe) || drag && Child(window, bounds, endX, endY) != child)
                 throw new InvalidOperationException("target changed; capture the window again");
         }
         if (window.Bounds() != bounds || Child(window, bounds, x, y) != child)
@@ -126,26 +162,17 @@ public static class WindowMessages
             {
                 Send(window, child, 0x201, 1, position, ref pressed);
                 WindowWorker.Press(true);
-                if (drag)
+                foreach (Point p in samples)
                 {
-                    for (int step = 1; step <= 12; step++)
-                    {
-                        int dx = start.X + (end.X - start.X) * step / 12;
-                        int dy = start.Y + (end.Y - start.Y) * step / 12;
-                        if (StateFiles.WindowTeam)
-                        {
-                            System.Threading.Thread.Sleep(Theme.TickMs);
-                            int px = x + dx - start.X;
-                            int py = y + dy - start.Y;
-                            if (window.Bounds() != bounds || Child(window, bounds, px, py) != child)
-                                throw new InvalidOperationException("window or drag surface changed");
-                            POINT local = Local(child, bounds, px, py);
-                            if (local.X != dx || local.Y != dy) throw new InvalidOperationException("drag surface moved");
-                            WindowWorker.Move(px, py);
-                        }
-                        position = dx | (dy << 16);
-                        Send(window, child, 0x200, 1, position, ref pressed);
-                    }
+                    if (StateFiles.WindowTeam) System.Threading.Thread.Sleep(Theme.TickMs);
+                    if (window.Bounds() != bounds || Child(window, bounds, p.X, p.Y) != child)
+                        throw new InvalidOperationException("window or drag surface changed");
+                    POINT local = Local(child, bounds, p.X, p.Y);
+                    if (local.X != start.X + p.X - x || local.Y != start.Y + p.Y - y)
+                        throw new InvalidOperationException("drag surface moved");
+                    if (StateFiles.WindowTeam) WindowWorker.Move(p.X, p.Y);
+                    position = local.X | (local.Y << 16);
+                    Send(window, child, 0x200, 1, position, ref pressed);
                 }
             }
             finally
@@ -154,6 +181,16 @@ public static class WindowMessages
                 finally { WindowWorker.Press(false); window.CheckClipboard(clipboard); }
             }
             window.Validate(true);
+            if (StateFiles.WindowTeam)
+            {
+                System.Threading.Thread.Sleep(45);
+                window.Ready();
+                string after = window.Capture(false, evidence.Observe);
+                window.Ready();
+                if (window.Bounds() != bounds) throw new InvalidOperationException("window moved after input");
+                return "DELIVERED " + action + " " + evidence.Status(frame != after) +
+                    "; pixel comparison only, inspect the result";
+            }
         }
         catch (Exception error)
         {

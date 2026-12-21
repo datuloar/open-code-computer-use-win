@@ -22,11 +22,12 @@ public static class WindowWorker
         }
     }
 
-    public static string Start(string target, int seconds)
+    public static string Start(string target, int seconds, string label, string color)
     {
         if (!StateFiles.WindowTeam || _thread != null || Stopping || seconds < 0 || seconds > 30 ||
             System.IO.File.Exists(StateFiles.HumanStop) || System.IO.File.Exists(StateFiles.Stop))
             throw new InvalidOperationException("cannot start window control; inspect stop state");
+        Theme.SetWorkerStyle(label, color);
         _thread = new System.Threading.Thread(delegate()
         {
             try

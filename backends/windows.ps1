@@ -132,11 +132,16 @@ $sources = @(
     'BackgroundWindow',
     'BackgroundAction',
     'ListSelection',
+    'WindowEvidence',
     'WindowMessages',
     'WindowSeat',
+    'WorkspaceStartup',
+    'WorkspaceProcess',
+    'Workspace',
     'WindowWorker',
     'PointerInfo',
     'TouchContact',
+    'StrokePath',
     'TouchPath',
     'TouchGesture',
     'TouchPreview',
@@ -442,9 +447,17 @@ function Invoke-Dispatch {
         'touch-check' { Write-Output ([OpenCodeCu.TouchGesture]::Preview([string[]]$script:operands)) }
         'touch-pair' { Write-Output ([OpenCodeCu.TouchGesture]::Run([string[]]$script:operands)) }
         'window-capacity' { Write-Output ([OpenCodeCu.WindowSeat]::Available()) }
+        'workspace' {
+            if ($script:Serving -or $env:OPENCODE_CU_OWNER -or $env:OPENCODE_CU_FIXTURE_PID -or
+                $env:OPENCODE_CU_ROUTED -or ($env:OPENCODE_CU_BACKGROUND_ONLY -and $env:OPENCODE_CU_BACKGROUND_ONLY -ne '0') -or
+                $script:operands.Count -ne 1 -or (Arg 0) -notin @('open', 'check')) {
+                throw 'workspaces need a standalone interactive CLI'
+            }
+            Write-Output ([OpenCodeCu.Workspace]::Run(((Arg 0) -eq 'check')))
+        }
         'window-start' {
             if (-not $script:Serving) { throw 'window agents require a private worker' }
-            Write-Output ([OpenCodeCu.WindowWorker]::Start((Arg 0), [int](Arg 1)))
+            Write-Output ([OpenCodeCu.WindowWorker]::Start((Arg 0), [int](Arg 1), (Arg 2), (Arg 3)))
         }
         'window-stop' {
             if (-not [OpenCodeCu.StateFiles]::WindowTeam) { throw 'not a private window worker' }

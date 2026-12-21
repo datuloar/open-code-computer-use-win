@@ -331,14 +331,20 @@ async function runClick(args, { guard = '' } = {}) {
 
 export function touchPairArgs(a, b) {
   function stroke(spec) {
-    if (typeof spec !== 'string' || spec.length > 150) throw new ToolError('expected a touch stroke');
+    if (typeof spec !== 'string' || spec.length > 512) throw new ToolError('expected a touch stroke');
     const [target, frame, ...points] = spec.trim().split(/\s+/);
-    if (!target || isBrowserTarget(target) || !/^[a-f0-9]{24}$/.test(frame) || points.length !== 4)
-      throw new ToolError('each touch stroke needs a native target, frame and four window-local coordinates');
+    if (!target || isBrowserTarget(target) || !/^[a-f0-9]{24}$/.test(frame) || points.length < 4 || points.length > 64 || points.length % 2)
+      throw new ToolError('each touch stroke needs a native target, frame and 2-32 window-local coordinate pairs');
     checkTarget(target);
     const coords = points.map(value => coordinate(value, 'touch coordinate'));
     if (coords.some(v => v < 2)) throw new ToolError('keep contacts inside the window');
-    if (coords[0] === coords[2] && coords[1] === coords[3]) throw new ToolError('a touch stroke must move');
+    let distance = 0;
+    for (let i = 2; i < coords.length; i += 2) {
+      const span = Math.max(Math.abs(coords[i] - coords[i - 2]), Math.abs(coords[i + 1] - coords[i - 1]));
+      if (!span) throw new ToolError('a touch stroke must move');
+      distance += span;
+    }
+    if (coords.length > 4 && distance > 8192) throw new ToolError('split the touch stroke into shorter paths');
     return [target, frame, ...coords.map(String)];
   }
   const left = stroke(a), right = stroke(b);
@@ -347,8 +353,9 @@ export function touchPairArgs(a, b) {
 }
 
 async function runTouchPair(args, { guard, signal } = {}) {
-  if (args.length !== 12 || brokerIsUp()) throw new ToolError('expected two touch strokes without a broker');
-  const operands = touchPairArgs(args.slice(0, 6).join(' '), args.slice(6).join(' '));
+  const split = args.findIndex((token, i) => i > 0 && token.includes(':'));
+  if (split < 6 || brokerIsUp()) throw new ToolError('expected two touch strokes without a broker');
+  const operands = touchPairArgs(args.slice(0, split).join(' '), args.slice(split).join(' '));
   const binding = guard || await ps(['touch-check', ...operands]);
   signal?.throwIfAborted();
   requireIndicator();
@@ -555,6 +562,8 @@ async function runDoctor() {
   report('powershell:', installed('powershell') ? 'ok' : 'MISSING (required)');
   report('backend:', existsSync(backendScript) ? 'present' : 'MISSING');
   report('indicator:', indicatorIsUp() ? 'RUNNING' : 'stopped');
+  report('Esc stop:', Number.isFinite(humanStopSeconds()) ? 'BLOCKED until you run opencode-cu resume' : 'none');
+  report('Esc file:', temp('opencode-cu.cancelled'));
   report('broker:', brokerIsUp() ? 'RUNNING (run is elevated)' : 'stopped');
   report('cursor:', await describeCursor());
   report('display:', await describeDisplay());
@@ -593,6 +602,27 @@ function describeSkillInstall() {
   const config = process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
   const path = join(config, 'opencode', 'skills', 'opencode-computer-use', 'SKILL.md');
   return existsSync(path) ? `installed (${path})` : `not installed (${path}) - run install-opencode.ps1`;
+}
+
+async function runWorkspace(args) {
+  const probe = args.length === 1 && args[0] === '--check';
+  if (!probe && (args.length || !process.stdin.isTTY || !process.stdout.isTTY))
+    throw new ToolError('Open workspace yourself from an interactive terminal, with no arguments.');
+  if (process.env.OPENCODE_CU_OWNER || process.env.OPENCODE_CU_ROUTED || process.env.OPENCODE_CU_FIXTURE_PID ||
+      (process.env.OPENCODE_CU_BACKGROUND_ONLY ?? '0') !== '0')
+    throw new ToolError('Workspace requires an independent full Windows CLI.');
+  if (!probe && (indicatorIsUp() || brokerIsUp() || Number.isFinite(humanStopSeconds())))
+    throw new ToolError('Stop current control first. Only the user may clear a physical ESC stop.');
+  if (probe) return console.log(await ps(['workspace', 'check']));
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const { powershell } = await import('./backend.js');
+  const child = spawn(powershell(), ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', backendScript], {
+    windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'],
+    env: { ...process.env, OPENCODE_CU_ARGV: JSON.stringify(['workspace', 'open']) },
+  });
+  const [code] = await once(child, 'close');
+  if (code !== 0) throw new ToolError('Workspace could not start or closed unexpectedly');
 }
 
 async function runResume(args) {
@@ -718,7 +748,7 @@ export const COMMANDS = [
   },
   {
     name: 'touch-pair',
-    args: '<target frame x y to-x to-y> <target frame x y to-x to-y>',
+    args: '<target frame x y x y ...> <target frame x y x y ...>',
     summary: 'draw simultaneous touch strokes in two visible windows using local coordinates',
     gated: true,
     run: runTouchPair,
@@ -802,6 +832,12 @@ export const COMMANDS = [
     args: '[--announce N] [--background <target> | --quiet | [--agent A-F] [--hide-cursor]]',
     summary: 'on-screen indicator, ESC stops it; --hide-cursor makes the marker replace the pointer',
     run: runOverlay,
+  },
+  {
+    name: 'workspace',
+    args: '[--check]',
+    summary: 'open a separate, manually switched Windows desktop or check support',
+    run: runWorkspace,
   },
   {
     name: 'resume',

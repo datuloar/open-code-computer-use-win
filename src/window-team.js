@@ -4,7 +4,8 @@ import os from 'node:os';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { BackendHost } from './host.js';
 import { brokerIsUp, humanStopSeconds, serveCommand, temp } from './backend.js';
-import { backgroundCli, backgroundImage, isBrowserTarget, parseBackground } from './background.js';
+import { backgroundImage } from './background.js';
+import { executeWindowPlan, windowOperands, windowPlan, WindowEditor, WindowReview } from './window-actions.js';
 import { parseAnnounceSeconds } from './settings.js';
 
 const text = value => ({ content: [{ type: 'text', text: value }] });
@@ -26,6 +27,8 @@ class WindowSession {
     this.lease = lease;
     this.remove = remove;
     this.host = privateHost(this.id, lease);
+    this.editor = new WindowEditor();
+    this.review = new WindowReview();
     this.last = Date.now();
     this.watch = setInterval(() => {
       if (!this.alive() || Date.now() - this.last > 60000) this.close().catch(() => {});
@@ -51,6 +54,7 @@ class WindowSession {
 
   async finish() {
     clearInterval(this.watch);
+    this.editor.reset();
     try {
       if (this.host.child) await this.host.call(['window-stop'], 4000).catch(() => {});
     } finally {
@@ -65,9 +69,10 @@ class WindowSession {
 
   async run(args, signal) {
     if (this.busy || !this.alive()) throw Error('Wait for the current call or bind a new session');
-    const { action, target, operands, writes } = parseBackground(backgroundCli(args).slice(1));
-    if (isBrowserTarget(target) || ['edge', 'chrome', 'edge_tab', 'chrome_tab', 'sessions', 'capacity'].includes(action))
-      throw Error('Use an inactive native window');
+    const { action, target } = args;
+    const steps = windowPlan(args);
+    this.review.check(action);
+    if (['sessions', 'capacity'].includes(action)) throw Error('Use an inactive native window');
     if (action === 'bind' ? this.target : !this.target || this.target !== target)
       throw Error('Use the window bound to this session');
     const check = () => {
@@ -77,23 +82,38 @@ class WindowSession {
     const abort = () => this.close().catch(() => {});
     this.busy = true;
     this.last = Date.now();
+    let submitted = false;
     signal.addEventListener('abort', abort, { once: true });
     try {
       check();
-      let guard = '';
-      if (writes) {
-        guard = await this.host.call(['background-check', ...operands, ''], 15000);
-        check();
-        if (!this.agent) {
-          const seconds = parseAnnounceSeconds(process.env.OPENCODE_CU_ANNOUNCE_SECONDS);
-          this.starting = true;
-          this.agent = await this.host.call(['window-start', target, String(seconds)]);
-          if (!/^[A-F]$/.test(this.agent)) throw Error('Window indicator unavailable');
-          this.starting = false;
-          check();
-        }
+      if (action === 'bind') {
+        this.label = args.label;
+        this.color = args.color;
       }
-      const result = await this.host.call(['background', ...operands, guard]);
+      const dispatch = async (input, expected) => {
+        check();
+        const { writes, operands } = windowOperands(input);
+        let guard = '';
+        if (writes) {
+          guard = await this.host.call(['background-check', ...operands, ''], 15000);
+          check();
+          if (expected !== undefined && expected !== guard) throw Error('Field changed before edit');
+          if (!this.agent) {
+            const seconds = parseAnnounceSeconds(process.env.OPENCODE_CU_ANNOUNCE_SECONDS);
+            this.starting = true;
+            this.agent = await this.host.call(['window-start', target, String(seconds), this.label ?? '', this.color ?? '']);
+            if (!/^[A-F]$/.test(this.agent)) throw Error('Window indicator unavailable');
+            this.starting = false;
+            check();
+          }
+        }
+        if (writes) submitted = true;
+        const send = () => this.host.call(['background', ...operands, guard]);
+        const output = writes ? await this.review.submit(send) : await send();
+        check();
+        return output;
+      };
+      const result = await executeWindowPlan(steps, this.editor, dispatch, check, action === 'batch');
       check();
       if (action === 'bind') {
         this.target = /^TARGET (-?\d+:\d+:\d+)\n/.exec(result)?.[1];
@@ -101,11 +121,16 @@ class WindowSession {
       }
       if (action === 'capture') {
         const image = backgroundImage(result);
+        this.review.observed();
         return { content: [{ type: 'text', text: `FRAME ${image.frame} ${image.size} window-local pixels` },
           { type: 'image', data: image.data, mimeType: 'image/png' }] };
       }
-      return text(result + (writes ? '\nAgent ' + this.agent + ' · verify and stop when done.' : ''));
+      if (action === 'tree' || action === 'inspect' || args.expect !== undefined ||
+          (action === 'batch' && steps[steps.length - 1].expect !== undefined)) this.review.observed();
+      if (action === 'batch' || action === 'inspect') return text(result);
+      return text(result + (this.agent && action !== 'tree' ? '\nAgent ' + this.agent + ' · stop when done.' : ''));
     } catch (error) {
+      if (submitted) this.review.pending = true;
       if (this.starting || action === 'bind' || !this.alive() || signal.aborted) await this.close();
       throw error;
     } finally {
@@ -141,10 +166,10 @@ export function windowDriver() {
       const available = blocked() ? 0 : Math.min(maxWorkers - slots.size, Number(await observer.call(['window-capacity'])));
       return { available, recommended: Math.min(available, capacityLimit(), jobs) };
     },
-    status: () => ({ agents: [...slots.values()].map(s => ({ agent: s.agent ?? null, busy: !!s.busy })) }),
+    status: () => ({ agents: [...slots.values()].map(s => ({ agent: s.agent ?? null, label: s.label, color: s.color, busy: !!s.busy })) }),
     run(lease, args, signal) {
       lease.require('window');
-      if (args.action === 'bind') backgroundCli(args);
+      if (args.action === 'bind') windowPlan(args);
       const session = args.action === 'bind' ? open(lease) : slots.get(lease.id);
       if (!session) throw Error('Bind a window in this session first');
       return session.run(args, signal);

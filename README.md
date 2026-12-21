@@ -56,8 +56,7 @@ End each task with `indicator` and `{"action":"stop"}`.
 [Client configurations and a first check](docs/MCP.md) cover paths, permissions,
 tool names and session limits. Skip the OpenCode installers for this setup.
 
-**Running several agents?** Use a current Git checkout for the
-[browser team server](docs/MCP.md#parallel-agents). Start it
+**Running several agents?** Start the [browser team server](docs/MCP.md#parallel-agents)
 with `node /absolute/path/to/opencode/mcp.js --team`. It gives workers separate
 profiles, a common activity bar and individual stop controls. If your client starts
 one MCP process per chat, configure the same private team key for those processes.
@@ -226,7 +225,12 @@ then open the local address printed in the terminal. [How the demo works](docs/B
 Give each OpenCode worker a different inactive window. Ask it to call
 `computer_background` with `{"action":"bind","pid":1234,"parallel":true}` using the
 observed PID. Writes run concurrently. Each agent has a countdown, a coloured pointer
-and a letter from A to F. Keep the windows side by side to see both pointers.
+and a letter from A to F. Add `"label":"Forest","color":"#84E8AB"` to the bind
+request to name a pointer. Keep the windows side by side to see both pointers.
+
+With v1.11.0 or later, [window batches](docs/MCP.md#window-batches) run up to eight actions
+in one MCP call. Each worker can copy text between supported fields in its own
+window without using your system clipboard.
 
 [Other MCP clients](docs/MCP.md#parallel-windows) can use `--window-team`.
 The agents use window messages and accessibility controls. The hardware mouse stays
@@ -234,11 +238,23 @@ with you. Paint brush strokes require visible desktop input. For the background 
 `node test/background-desktop.mjs --windows --prepare-focus` from the repository.
 It creates two test canvases and a typing window, checks overlap and closes all three.
 
+### Separate desktop for tasks that need focus
+
+Run `opencode-cu workspace --check` to test desktop creation on Windows. The interactive
+`opencode-cu workspace` command opens a launcher. Choose **Enter agent desktop**, then
+**Open app** to start a fresh desktop client and your target app there. Choose **Back
+to my desktop** to return. Save and close guest apps before **Finish**.
+
+Only the visible desktop accepts input. This separates windows within your Windows
+account. Files, permissions, clipboard and sign-in stay shared. Some single-instance
+apps reuse an existing window. [Limits and checks](docs/MCP.md#separate-windows-desktop)
+
 ## Draw in two visible Paint windows
 
 In full Windows mode, `computer_touch_pair` sends two simultaneous touch strokes.
 One coordinator combines paths from two agents into one Windows input stream. Each
-agent has a coloured pointer, A or B. Paint needs no extension or MCP server.
+agent has a coloured pointer, A or B. The paths can have different shapes and up to
+32 points each. Paint needs no extension or MCP server.
 
 > Draw mountains in the left Paint and a sailboat in the right Paint. Use a separate
 > agent to plan each drawing. Keep both windows visible. Pair the strokes with
@@ -264,8 +280,10 @@ Another window can cover it. Minimized windows, games and elevated apps may be u
    closes the active background session.
 
 **Physical ESC stops input.** Only you can resume it. Run `.\bin\opencode-cu.cmd resume`
-in an interactive terminal and type `RESUME`. A visible indicator remains required even if
-you [change the countdown](docs/INSTALL.md#configuration-changes).
+in an interactive terminal and type `RESUME`. If the terminal and the agent disagree,
+run `.\bin\opencode-cu.cmd doctor` in each environment. Compare `Esc stop` and `Esc file`.
+Use the terminal that shows `BLOCKED`. The next input still requires a visible
+[countdown](docs/INSTALL.md#configuration-changes).
 
 Native list selection uses Windows accessibility without requesting keyboard focus. Clipboard
 commands and actions known to affect the clipboard in Character Map are restricted.
@@ -332,7 +350,7 @@ opencode-cu wait-control <text> [--pid N | --title <text>] [--role <role>] [--se
 opencode-cu move <x> <y>
 opencode-cu click <x> <y> [left|right|middle|double|triple]
 opencode-cu drag <x> <y> <to-x> <to-y>
-opencode-cu touch-pair <target frame x y to-x to-y> <target frame x y to-x to-y>
+opencode-cu touch-pair <target frame x y x y ...> <target frame x y x y ...>
 opencode-cu wheel <delta> [<x> <y>] [--horizontal]
 opencode-cu type <text>
 opencode-cu key <name> [down|up]
@@ -345,6 +363,7 @@ opencode-cu wait-window <text> [seconds]
 opencode-cu run <command line>
 opencode-cu broker [start|stop|status]
 opencode-cu overlay [--announce N] [--background <target> | --quiet | [--agent A-F] [--hide-cursor]]
+opencode-cu workspace [--check]
 opencode-cu resume
 opencode-cu overlay-state
 opencode-cu display

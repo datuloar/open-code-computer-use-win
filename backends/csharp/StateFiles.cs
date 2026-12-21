@@ -98,6 +98,7 @@ public static class StateFiles
 
     public static void RequireInput(string target)
     {
+        if (!Workspace.Visible()) throw new InvalidOperationException("input desktop changed");
         string client = Environment.GetEnvironmentVariable("OPENCODE_CU_OWNER");
         if (!System.IO.File.Exists(Owner) || Read(Owner) != (client ?? ""))
             throw new InvalidOperationException("another computer-use client owns the desktop; wait for it to stop");

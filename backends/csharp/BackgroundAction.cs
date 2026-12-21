@@ -67,6 +67,7 @@ public static class BackgroundAction
         else if (control.Current.IsPassword) throw new InvalidOperationException("protected control");
         string guard = "OK";
         Action operation;
+        Func<bool> confirmed = null;
         string next = null;
         IntPtr edit = IntPtr.Zero;
         switch (action)
@@ -115,21 +116,33 @@ public static class BackgroundAction
                 TogglePattern toggle = Pattern<TogglePattern>(control, TogglePattern.Pattern);
                 guard = toggle.Current.ToggleState.ToString();
                 operation = WindowMessages.Activate(window, node, toggle.Toggle);
+                confirmed = delegate { return toggle.Current.ToggleState.ToString() != guard; };
                 break;
             case "select":
-                operation = ListSelection.Prepare(window, node, Pattern<SelectionItemPattern>(control, SelectionItemPattern.Pattern));
+                SelectionItemPattern item = Pattern<SelectionItemPattern>(control, SelectionItemPattern.Pattern);
+                operation = ListSelection.Prepare(window, node, item);
+                confirmed = delegate { return item.Current.IsSelected; };
                 break;
             case "expand":
             case "collapse":
                 ExpandCollapsePattern expandable = Pattern<ExpandCollapsePattern>(control, ExpandCollapsePattern.Pattern);
                 operation = action == "expand" ? (Action)expandable.Expand : expandable.Collapse;
+                confirmed = delegate { return expandable.Current.ExpandCollapseState ==
+                    (action == "expand" ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed); };
                 break;
             case "scroll":
                 ScrollPattern scroll = Pattern<ScrollPattern>(control, ScrollPattern.Pattern);
                 if (!scroll.Current.VerticallyScrollable || (value != "up" && value != "down"))
                     throw new InvalidOperationException("scroll requires a vertically scrollable control and up or down");
+                double startScroll = scroll.Current.VerticalScrollPercent;
+                guard = startScroll.ToString("R", CultureInfo.InvariantCulture);
                 operation = delegate { scroll.Scroll(ScrollAmount.NoAmount,
                     value == "up" ? ScrollAmount.LargeDecrement : ScrollAmount.LargeIncrement); };
+                confirmed = delegate
+                {
+                    double current = scroll.Current.VerticalScrollPercent;
+                    return startScroll >= 0 && current >= 0 && (value == "up" ? current < startScroll : current > startScroll);
+                };
                 break;
             case "key":
                 operation = WindowMessages.Key(window, node, value);
@@ -161,6 +174,17 @@ public static class BackgroundAction
                 if (ReadField(window, control, edit) != next)
                     throw new InvalidOperationException("the application did not return the exact requested value");
                 return "VERIFIED " + action + " " + next.Length + " chars";
+            }
+            if (confirmed != null && StateFiles.WindowTeam)
+            {
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    if (attempt > 0) System.Threading.Thread.Sleep(40);
+                    window.Ready();
+                    window.CheckNode(node);
+                    if (confirmed()) return "VERIFIED " + action;
+                }
+                return "DELIVERED " + action + "; state not confirmed";
             }
         }
         catch (Exception error)
@@ -196,9 +220,10 @@ public static class BackgroundAction
         }
         if (action == "capture") return window.Capture(true);
         if (action != "inspect") window.CheckAction(action);
-        if (action == "click" || action == "drag")
+        if (action == "stroke" && !StateFiles.WindowTeam) throw new InvalidOperationException("stroke needs a window worker");
+        if (action == "click" || action == "drag" || action == "stroke")
             return WindowMessages.Pointer(window, action, args[7], int.Parse(args[8]), int.Parse(args[9]),
-                int.Parse(args[10]), int.Parse(args[11]), prepare, args[12]);
+                int.Parse(args[10]), int.Parse(args[11]), prepare, args[12], args[3]);
         if (string.IsNullOrEmpty(args[2])) throw new ArgumentException("background input needs an observed ref");
         UiTree.Node node = UiTree.Resolve(window.Root, "", "", args[2], action == "inspect", window);
         window.CheckNode(node);

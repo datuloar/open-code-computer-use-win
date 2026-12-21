@@ -187,6 +187,81 @@ Omit the flag for subsequent actions on a bound target. Each agent calls
 A delivered message does not guarantee that an app drew a line. Inspect a fresh capture.
 Never switch to global input on a background refusal.
 
+### Window batches
+
+Use v1.11.0 or later with a Windows window team or a parallel OpenCode binding.
+The ordinary single-window mode and browser tools keep their own catalogs.
+For a named pointer, add `"label":"Forest","color":"#84E8AB"` to `bind`. The label
+can contain 1–12 letters, numbers, spaces, dots, underscores or dashes. Begin with
+a letter or number. Choose a six-digit RGB colour. The slot letter stays visible.
+
+Use `batch` to run 1–8 operations on the same bound window. Supply the actual target
+and fresh refs. Include the session token when using a private standalone session.
+This example copies a source field into a destination and appends a suffix.
+
+```json
+{
+  "action": "batch",
+  "target": "48210:1234:133900000000000000",
+  "steps": [
+    {"action": "copy", "ref": "1-6-3a4fd82300be34b1"},
+    {"action": "paste", "ref": "2-6-d27ac23fe110ac01"},
+    {"action": "append", "ref": "2-6-d27ac23fe110ac01", "value": " (reviewed)"}
+  ]
+}
+```
+
+All step arguments are checked before dispatch. Each ref is resolved again before
+its action. A stale ref, an unexpected result or cancellation stops the sequence.
+Earlier writes remain. Some apps change the field's accessible name after typing.
+For example, after editing a 7-Zip address, request a fresh tree and identify the
+field again before restoring its value. Never replay a batch after an error.
+A step that can only confirm delivery must come last unless
+you can check the result with `expect`. After an uncertain write, the worker requires
+an explicit `tree`, `capture` or `inspect` before it accepts another edit.
+
+- `expect` compares the whole text of the same field or a different `check_ref`
+  after a step. An empty string checks for an empty field. The response omits the
+  actual text on both success and mismatch. A plain `inspect` returns the field.
+- `toggle`, `select`, `expand`, `collapse` and `scroll` check the resulting control
+  state. Scroll verification checks the direction of movement. `DELIVERED` alone
+  leaves the outcome open.
+- `copy` reads a whole unprotected text field into this worker's memory. `paste`
+  replaces a whole field. Text is limited to 2,000 UTF-16 units. Stop discards it.
+  The Windows clipboard remains untouched.
+- `type` inserts `value` at a private caret, initially at the end of the field.
+  Use `key` with `Ctrl+A`, `Ctrl+Home`, `Ctrl+End`, `Shift+Left`, `Shift+Right`,
+  `Ctrl+C`, `Ctrl+V`, `Delete` or `Backspace` for private selection and editing.
+  This changes text through the existing verified field writer. It cannot trigger
+  app shortcuts, preserve rich formatting or edit a canvas. A changed field can
+  invalidate the selection. Never copy sensitive data.
+- For a canvas use a separate `stroke` call with a fresh `frame` and a `value`
+  such as `"110 140 160 90 200 140"`. Use 2–32 local points within one native
+  control. Long paths may need splitting. The pointer receipt distinguishes a
+  change near the path, a change elsewhere and no change. Inspect the new image
+  before continuing. A nearby change alone cannot establish that the drawing is right.
+
+## Separate Windows desktop
+
+From an interactive terminal on your normal desktop, use `opencode-cu workspace --check`
+to create and release a temporary Win32 desktop without switching. Run
+`opencode-cu workspace` with no arguments to open the launcher. Keep it running.
+The MCP server cannot start or switch desktops.
+
+1. Stop other workers. Choose **Enter agent desktop**. The private desktop has a
+   small toolbar and no Explorer shell.
+2. Use **Open app** to pick a local .exe for a desktop MCP client and for the app
+   you want to test. Prefer programs that start fresh processes. If an app reuses
+   its window on your normal desktop, stop and choose another program.
+3. Start the task inside the new desktop. Normal countdowns and Esc still apply.
+   Stop the agents before using **Back to my desktop**. You can enter again.
+4. Save your documents and close the apps there. Return and choose **Finish**.
+
+The desktop has a separate set of windows and a single foreground. Only the visible
+desktop accepts automated input. This feature provides neither a separate sign-in
+nor a security boundary. It shares files, network and the Windows clipboard with
+your main desktop. Use a disposable VM for untrusted apps.
+
 ## Paired touch on Windows
 
 Use the full Windows server on an interactive desktop for an explicitly authorized
@@ -203,11 +278,11 @@ between the windows. The background-only catalog and the two team servers omit t
    window, including its borders. Pick points inside the canvas, away from edges.
 4. The coordinator calls `touch_pair` (OpenCode `computer_touch_pair`) once with
    both strokes. Each argument is one space-separated string in the order
-   `target frame x y to_x to_y`. These identifiers are examples.
+   `target frame x y x y ...`. Each path accepts 2–32 points. These identifiers are examples.
 
 ```json
 {
-  "a": "48210:1234:133900000000000000 62dcf8efde0c25611b09e456 180 480 420 340",
+  "a": "48210:1234:133900000000000000 62dcf8efde0c25611b09e456 180 480 420 340 560 480",
   "b": "48218:1250:133900000000000010 a8800bb3247b5ca423ca83c1 210 530 580 530"
 }
 ```
@@ -221,11 +296,12 @@ between the windows. The background-only catalog and the two team servers omit t
    Never replay a pair whose outcome is unknown. Call `indicator` with `action: "stop"`
    when finished. Physical Esc stops input.
 
-The CLI command `touch-pair` takes the same twelve tokens as individual arguments
+The CLI command `touch-pair` takes the tokens from both paths as individual arguments
 with a visible default desktop indicator. The command refuses broker mode, stale
 frames, a repeated target, Chromium bindings and paths crossing another input surface.
-This was tested with two instances of Windows Paint 11.2609.441.0. Other apps may pan,
-zoom or ignore touch. Their handling of touch determines whether a stroke works.
+Two Paint 11.2609.441.0 windows completed ten pairs of strokes with different
+paths. The test checked each canvas after every pair and both saved PNGs. Other
+apps may pan, zoom or ignore touch.
 
 ## Visible Windows turns
 

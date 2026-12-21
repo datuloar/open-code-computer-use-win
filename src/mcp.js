@@ -22,6 +22,7 @@ import { controlArgs, controlRole, findCommand, requireCommandAccess, touchPairA
 import { backgroundActions, backgroundCli, backgroundImage, backgroundWrites, isBrowserStart, isBrowserTarget, isTabStart, parseBackground } from './background.js';
 import { BrowserSession } from './browser-session.js';
 import { windowDriver } from './window-team.js';
+import { windowActions, windowFields, windowHelp } from './window-actions.js';
 import { BrowserPool } from './browser-pool.js';
 import { ControlLease, isolatedCall } from './control-lease.js';
 import { TabSession } from './tab-session.js';
@@ -122,10 +123,10 @@ function controlCli(action, args) {
 export const TOOLS = [
   {
     name: 'background',
-    description: 'Bind inactive pid. edge/chrome + url + optional resource lock. Filter labels with query, page with offset. Shared tab follow by ref. capacity + jobs sizes teams.',
+    description: 'Bind inactive pid. edge/chrome + url + optional resource lock. Filter labels with query, page with offset. Shared tab follow by ref. capacity + jobs sizes teams.' + (native ? ' For parallel bind: ' + windowHelp : ''),
     inputSchema: schema({
-      action: { type: 'string', enum: backgroundActions }, ...target, target: { type: 'string' },
-      ...(native ? { parallel: { type: 'boolean' } } : {}),
+      action: { type: 'string', enum: native ? windowActions : backgroundActions }, ...target, target: { type: 'string' },
+      ...(native ? { parallel: { type: 'boolean' }, ...windowFields } : {}),
       url: { type: 'string', maxLength: 4096 }, resource: { type: 'string' },
       jobs: { type: 'integer', minimum: 0, maximum: 2147483647 },
       query: { type: 'string', maxLength: 100 }, offset: { type: 'integer', minimum: 0, maximum: 2999 },
@@ -218,7 +219,7 @@ export const TOOLS = [
   },
   {
     name: 'touch_pair',
-    description: 'Simultaneous foreground touch in two visible windows. Each string is "target frame x y to_x to_y" from a fresh local capture. Verify both.',
+    description: 'Two visible windows, foreground touch. Each string is "target frame x y x y ..." with 2-32 local points. Verify both.',
     inputSchema: schema({ a: { type: 'string' }, b: { type: 'string' } }, ['a', 'b']),
     gated: true,
     cli: ({ a, b }) => ['touch-pair', ...touchPairArgs(a, b)],
@@ -516,10 +517,14 @@ export function validateArguments(schema, args) {
       if (name === 'pid' && value <= 0) throw new ToolError('pid must be positive');
       if (name === 'pid' && value > 2147483647) throw new ToolError('pid must be at most 2147483647');
       if (name === 'notches' && Math.abs(value) > 17895697) throw new ToolError('notches is too large');
+    } else if (spec.type === 'array') {
+      if (!Array.isArray(value) || value.length < spec.minItems || value.length > spec.maxItems)
+        throw new ToolError(`${name} must have ${spec.minItems} to ${spec.maxItems} items`);
+      for (const item of value) validateArguments(spec.items, item);
     } else if (typeof value !== spec.type) {
       throw new ToolError(`${name} must be a ${spec.type}`);
     }
-    if (spec.type === 'string' && name !== 'value' && (name === 'text' ? value.length === 0 : !value.trim()))
+    if (spec.type === 'string' && !['value', 'expect'].includes(name) && (name === 'text' ? value.length === 0 : !value.trim()))
       throw new ToolError(`${name} must not be empty`);
     if (spec.maxLength !== undefined && value.length > spec.maxLength)
       throw new ToolError(`${name} must be at most ${spec.maxLength} characters; split it into smaller calls`);

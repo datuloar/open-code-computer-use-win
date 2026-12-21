@@ -13,8 +13,9 @@ compatibility: OpenCode on an interactive Windows desktop with Node.js 18+ and W
 
 ## Background work
 
-For separate inactive windows pass parallel:true on capacity with jobs and on bind once
-per worker. Keep each target private. Use parallel:true on sessions for progress.
+For inactive windows use parallel:true on capacity, sessions and bind per worker.
+Keep targets private. Bind takes label and color (#RRGGBB). Batch 1-8 ref steps
+per window. Copy/paste use private field text. Never replay a partial batch.
 
 Use `computer_background`. Bind inactive pid, edge/chrome with url for a fresh browser or
 edge_tab/chrome_tab with only the user-shared HTTPS origin as url. Reuse target and refs.
@@ -89,8 +90,8 @@ complete value from a truncated prefix. Optional state includes readOnly, toggle
 Report any verification gaps.
 
 For two visible Paint windows use full foreground mode. One coordinator uses ordinary
-bind and capture on each, then computer_touch_pair with a and b each "target frame x y to_x to_y"
-in local pixels. Keep one window active. Use the default indicator. Touch can change focus.
+bind and capture on each, then computer_touch_pair with a and b each "target frame x y x y ..."
+(2-32 local points). Keep one window active. Use the default indicator. Touch can change focus.
 Check fresh images of both strokes before continuing. Never replay a partial pair.
 Verify the first stroke after changing tools and check the saved image.
 

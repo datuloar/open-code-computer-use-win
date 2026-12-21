@@ -6,23 +6,25 @@ public sealed class TouchPath
     private readonly Rectangle _bounds;
     private readonly string _surface;
     private readonly string _frame;
-    private readonly Point _from;
-    private readonly Point _to;
+    private readonly StrokePath _path;
+    private WindowEvidence _evidence;
 
-    public TouchPath(string[] args, int offset)
+    public TouchPath(string[] args, int offset, int limit)
     {
+        if (limit - offset < 6 || limit - offset > 66 || (limit - offset) % 2 != 0)
+            throw new ArgumentException("expected 2-32 points");
         Window = BackgroundWindow.Open(args[offset]);
         Window.CheckAction("touch");
         _frame = args[offset + 1];
         if (!System.Text.RegularExpressions.Regex.IsMatch(_frame, @"\A[a-f0-9]{24}\z"))
             throw new ArgumentException("expected a fresh window frame");
         _bounds = Window.Bounds();
-        _from = Pixel(int.Parse(args[offset + 2]), int.Parse(args[offset + 3]));
-        _to = Pixel(int.Parse(args[offset + 4]), int.Parse(args[offset + 5]));
-        _surface = InputGuard.Surface(_from.X, _from.Y, Window.Pid.ToString());
-        if (_from == _to) throw new InvalidOperationException("a touch stroke must move");
-        int count = Math.Max(Math.Abs(_to.X - _from.X), Math.Abs(_to.Y - _from.Y));
-        for (int step = 0; step <= count; step++) Check(At((double)step / Math.Max(1, count)));
+        List<Point> points = new List<Point>();
+        for (int i = offset + 2; i < limit; i += 2)
+            points.Add(Pixel(int.Parse(args[i]), int.Parse(args[i + 1])));
+        _path = new StrokePath(points);
+        _surface = InputGuard.Surface(points[0].X, points[0].Y, Window.Pid.ToString());
+        for (int step = 0; step <= _path.Length; step++) Check(_path.At((double)step / _path.Length));
     }
 
     private Point Pixel(int x, int y)
@@ -35,17 +37,34 @@ public sealed class TouchPath
         return p;
     }
 
-    public Point At(double t)
+    public Point At(double time) { return _path.At(time); }
+    public void AddTimes(SortedSet<double> times) { _path.AddTimes(times); }
+
+    public void CheckFrame(SortedSet<double> times)
     {
-        return new Point(_from.X + (int)Math.Round((_to.X - _from.X) * t),
-            _from.Y + (int)Math.Round((_to.Y - _from.Y) * t));
+        List<Point> samples = new List<Point>();
+        foreach (double time in times)
+        {
+            Point p = At(time);
+            p.Offset(-_bounds.X, -_bounds.Y);
+            samples.Add(p);
+        }
+        _evidence = new WindowEvidence(_bounds.Size, samples[0], samples);
+        Window.Validate(false);
+        if (!Native.IsWindowEnabled(Window.Handle) || Window.Bounds() != _bounds ||
+            Window.Capture(false, _evidence.Observe) != _frame)
+            throw new InvalidOperationException("touch window changed; capture it again");
     }
 
-    public void CheckFrame()
+    public string Observe()
     {
-        Window.Validate(false);
-        if (!Native.IsWindowEnabled(Window.Handle) || Window.Bounds() != _bounds || Window.Capture(false) != _frame)
-            throw new InvalidOperationException("touch window changed; capture it again");
+        try
+        {
+            StateFiles.RequireInput();
+            if (Window.Bounds() == _bounds) return _evidence.Status(Window.Capture(false, _evidence.Observe) != _frame);
+        }
+        catch { }
+        return "UNKNOWN";
     }
 
     private void Check(Point p)
@@ -67,7 +86,7 @@ public sealed class TouchPath
     public string Binding()
     {
         return Window.Target + "/" + _surface + "/" + _bounds.Left + "/" + _bounds.Top +
-            "/" + _bounds.Width + "/" + _bounds.Height;
+            "/" + _bounds.Width + "/" + _bounds.Height + "/" + _frame + "/" + _path.Binding;
     }
 }
 }

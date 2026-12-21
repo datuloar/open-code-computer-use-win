@@ -194,6 +194,7 @@ if ($Pane) {
     } else {
         $left = if ($Pane -eq 'Left') { $x - $width - 20 } else { $x + 4 }
         $form.Location = [Drawing.Point]::new($left, 72)
+        $form.TopMost = $true
         $label.AutoSize = $false
         $label.Text = ''
         $label.AccessibleName = 'Drawing surface'

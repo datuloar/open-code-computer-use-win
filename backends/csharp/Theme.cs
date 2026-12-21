@@ -24,9 +24,33 @@ public static class Theme
         Color.FromArgb(255, 147, 168), Color.FromArgb(244, 221, 110)
     };
 
+    public static string WorkerLabel { get; private set; }
+    private static Color? _workerColor;
+    public const int WorkspacePadding = 8;
+    public const int WorkerBadgeWidth = 144;
+    public const int WorkerLabelPadding = 12;
+
+    public static void SetWorkerStyle(string label, string color)
+    {
+        if (!string.IsNullOrEmpty(label) && !System.Text.RegularExpressions.Regex.IsMatch(label, @"\A[\p{L}\p{N}][\p{L}\p{N} _.\-]{0,11}\z"))
+            throw new ArgumentException("invalid agent label");
+        if (!string.IsNullOrEmpty(color))
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(color, @"\A#[a-fA-F0-9]{6}\z"))
+                throw new ArgumentException("expected #RRGGBB");
+            _workerColor = ColorTranslator.FromHtml(color);
+        }
+        WorkerLabel = label;
+    }
+
     public static Color AgentColor(string name)
     {
-        return AgentColors[AgentLabels.IndexOf(name, StringComparison.Ordinal)];
+        return _workerColor ?? AgentColors[AgentLabels.IndexOf(name, StringComparison.Ordinal)];
+    }
+
+    public static string BadgeTitle(string agent)
+    {
+        return string.IsNullOrEmpty(WorkerLabel) ? "Agent " + agent : agent + " " + WorkerLabel;
     }
     public const int PreviewWidth = 388;
     public const int PreviewHeight = 208;
@@ -189,7 +213,9 @@ public static class Theme
             g.DrawPath(border, badge);
             format.Alignment = format.LineAlignment = StringAlignment.Center;
             double luminance = 0.2126 * Linear(accent.R) + 0.7152 * Linear(accent.G) + 0.0722 * Linear(accent.B);
-            g.DrawString("Agent " + agent, font, luminance < 0.179 ? Brushes.White : Brushes.Black, tag, format);
+            format.Trimming = StringTrimming.EllipsisCharacter;
+            format.FormatFlags = StringFormatFlags.NoWrap;
+            g.DrawString(BadgeTitle(agent), font, luminance < 0.179 ? Brushes.White : Brushes.Black, tag, format);
         }
     }
 
