@@ -33,7 +33,7 @@ public static class TouchGesture
             throw new InvalidOperationException("paired touch requires full desktop mode without a broker");
         int split = 6;
         while (split < count && !args[split].Contains(":")) split++;
-        if (split > count - 6 || args[0] == args[split]) throw new ArgumentException("touch targets must differ");
+        if (split > count - 6) throw new ArgumentException("expected two complete touch paths");
         return split;
     }
 
@@ -41,6 +41,7 @@ public static class TouchGesture
     {
         int split = Allowed(args, args.Length);
         TouchPath a = new TouchPath(args, 0, split), b = new TouchPath(args, split, args.Length);
+        a.CheckPair(b);
         Focus(a, b);
         return a.Binding() + "|" + b.Binding();
     }
@@ -62,14 +63,16 @@ public static class TouchGesture
             try
             {
                 TouchPath a = new TouchPath(args, 0, split), b = new TouchPath(args, split, count);
+                a.CheckPair(b);
                 InputGuard.Check(args[count], a.Binding() + "|" + b.Binding());
                 Focus(a, b);
                 SortedSet<double> times = new SortedSet<double>();
                 for (int step = 0; step <= Steps; step++) times.Add((double)step / Steps);
                 a.AddTimes(times);
                 b.AddTimes(times);
-                a.CheckFrame(times);
-                b.CheckFrame(times);
+                bool shared = a.Window.Handle == b.Window.Handle;
+                a.CheckFrame(times, shared ? b : null);
+                if (!shared) b.CheckFrame(times, null);
                 if (!_initialized && !InitializeTouchInjection(2, 3))
                     throw new InvalidOperationException("touch initialization failed (" + Marshal.GetLastWin32Error() + ")");
                 _initialized = true;
@@ -124,12 +127,15 @@ public static class TouchGesture
         catch (Exception error)
         {
             if (!held) throw;
-            throw new InvalidOperationException("partial touch input possible; inspect both windows before retrying. " + error.Message);
+            throw new InvalidOperationException("partial touch input possible; inspect both paths before retrying. " + error.Message);
         }
         timer.Stop();
         System.Threading.Thread.Sleep(60);
+        string result = a.Window.Handle == b.Window.Handle ? a.Observe(b) : a.Observe(null) + "; B " + b.Observe(null);
+        string hint = a.PathChanged && b.PathChanged ? "pixel changes only, verify both paths" :
+            "STOP: missing stroke evidence. Inspect for ignored input, zoom or pan. Do not replay.";
         return "DELIVERED 2 contacts " + (times.Count + 1) + " frames in " + timer.ElapsedMilliseconds +
-            " ms; A " + a.Observe() + "; B " + b.Observe() + "; verify both windows";
+            " ms; A " + result + "; " + hint;
     }
 }
 }

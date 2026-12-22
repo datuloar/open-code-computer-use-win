@@ -1,4 +1,4 @@
-param([string]$Folder, [switch]$Companion, [switch]$BackgroundFixture, [ValidateSet('Left','Right','Front')][string]$Pane)
+param([string]$Folder, [switch]$Companion, [switch]$BackgroundFixture, [ValidateSet('Left','Right','Front','Split','Touch')][string]$Pane)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace OpenCodeCuTest -Name ClipboardSequence -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber(); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();'
@@ -24,11 +24,45 @@ $form.BackColor = [System.Drawing.Color]::FromArgb(22, 25, 34)
 $form.ForeColor = [System.Drawing.Color]::White
 $form.Font = New-Object System.Drawing.Font('Segoe UI', 12)
 if ($Pane -and $BackgroundFixture) {
-    Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+    Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @'
+using System.Collections.Generic;
+using System.Drawing;
 public class DrawingLabel : System.Windows.Forms.Label
 {
+    public bool TouchCanvas, IgnoreRight;
+    public int Starts, Ends, SharedMoves, Peak;
+    private readonly Dictionary<int, Point> active = new Dictionary<int, Point>();
+
     protected override void WndProc(ref System.Windows.Forms.Message m)
     {
+        if (TouchCanvas && m.Msg == 0x84) { m.Result = new System.IntPtr(1); return; }
+        if (TouchCanvas && (m.Msg == 0x246 || m.Msg == 0x245 || m.Msg == 0x247))
+        {
+            int id = (int)(m.WParam.ToInt64() & 65535);
+            long pos = m.LParam.ToInt64();
+            Point next = PointToClient(new Point((short)pos, (short)(pos >> 16)));
+            if (m.Msg == 0x246)
+            {
+                Starts++;
+                active.Add(id, next);
+                Peak = System.Math.Max(Peak, active.Count);
+            }
+            else if (m.Msg == 0x247)
+            {
+                if (active.Remove(id)) Ends++;
+            }
+            else if (active.ContainsKey(id))
+            {
+                if (active.Count == 2) SharedMoves++;
+                if (IgnoreRight && next.X >= Width / 2) return;
+                using (Graphics g = Graphics.FromImage(Image))
+                using (Pen pen = new Pen(next.X < Width / 2 ? Color.SpringGreen : Color.SkyBlue, 5))
+                    g.DrawLine(pen, active[id], next);
+                active[id] = next;
+                Invalidate();
+            }
+            return;
+        }
         if (m.Msg == 0x200 && (m.WParam.ToInt64() & 1) == 0) return;
         base.WndProc(ref m);
     }
@@ -193,6 +227,8 @@ if ($Pane) {
         $form.Text = 'Foreground typing check'
     } else {
         $left = if ($Pane -eq 'Left') { $x - $width - 20 } else { $x + 4 }
+        if ($Pane -in 'Split','Touch') { $left = $x - [int]($width / 2) }
+        $label.TouchCanvas = $Pane -eq 'Touch'
         $form.Location = [Drawing.Point]::new($left, 72)
         $form.TopMost = $true
         $label.AutoSize = $false
@@ -204,6 +240,11 @@ if ($Pane) {
         $label.BringToFront()
         $edit.Bounds = [Drawing.Rectangle]::new(12, ($height - 60), ($width - 24), 46)
         $edit.BringToFront()
+        if ($Pane -eq 'Touch') {
+            $edit.Visible = $false
+            $form.FormBorderStyle = 'None'
+            $form.ClientSize = [Drawing.Size]::new($width, $height)
+        }
         $script:ink = if ($Pane -eq 'Left') { [Drawing.Color]::FromArgb(250,178,131) } else { [Drawing.Color]::FromArgb(142,204,255) }
         $label.Add_MouseDown({
             $script:began = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
@@ -222,6 +263,46 @@ if ($Pane) {
             $label.Invalidate()
         })
         $label.Add_MouseUp({ $script:ended = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() })
+        if ($Pane -eq 'Split') {
+            $half = [int]($width / 2)
+            $label.Width = $half - 18
+            $label.Image.Dispose()
+            $label.Image = [Drawing.Bitmap]::new($label.Width, $label.Height)
+            $edit.Width = $label.Width
+            $single.Bounds = [Drawing.Rectangle]::new(($half + 6), ($height - 60), $label.Width, 30)
+            $single.Visible = $true
+            $single.BringToFront()
+            $right = New-Object DrawingLabel
+            $right.Text = ''
+            $right.AccessibleName = 'Second surface'
+            $right.Bounds = [Drawing.Rectangle]::new(($half + 6), 12, $label.Width, $label.Height)
+            $right.BackColor = $label.BackColor
+            $right.Image = [Drawing.Bitmap]::new($right.Width, $right.Height)
+            $form.Controls.Add($right)
+            $right.BringToFront()
+            $right.Add_MouseDown({
+                $script:secondStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                $script:secondLast = $_.Location
+            })
+            $right.Add_MouseMove({
+                if (!$script:secondLast) { return }
+                $graphics = [Drawing.Graphics]::FromImage($right.Image)
+                $line = [Drawing.Pen]::new([Drawing.Color]::FromArgb(129,198,255), 5)
+                try {
+                    $graphics.SmoothingMode = 'AntiAlias'
+                    $line.StartCap = $line.EndCap = 'Round'
+                    $graphics.DrawLine($line, $script:secondLast, $_.Location)
+                }
+                finally { $graphics.Dispose(); $line.Dispose() }
+                $script:secondLast = $_.Location
+                $right.Invalidate()
+            })
+            $right.Add_MouseUp({
+                $script:secondEnd = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                $script:secondLast = $null
+            })
+            $script:ink = [Drawing.Color]::FromArgb(132,232,171)
+        }
     }
 }
 $timer = New-Object System.Windows.Forms.Timer
@@ -260,6 +341,18 @@ $timer.Add_Tick({
                         }
                     }
                 }
+                'one-pen' { $label.IgnoreRight = $true }
+                'touch' {
+                    $response.events = @($label.Starts, $label.Peak, $label.SharedMoves, $label.Ends)
+                }
+                'split' {
+                    $point = $right.PointToScreen([Drawing.Point]::Empty)
+                    $response.right = @(($point.X - $form.Left + 8), ($point.Y - $form.Top + 8))
+                    $response.first = @($script:began, $script:ended)
+                    $response.second = @($script:secondStart, $script:secondEnd)
+                    $response.fields = @($edit.Text, $single.Text)
+                }
+                'resize-pane' { $right.Width -= 10 }
                 'surface' {
                     $point = $label.PointToScreen([Drawing.Point]::Empty)
                     $response.x = $point.X - $form.Left + 8

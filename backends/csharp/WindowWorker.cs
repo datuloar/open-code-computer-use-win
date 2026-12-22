@@ -77,11 +77,13 @@ public static class WindowWorker
         if (x < 0 || y < 0 || x >= bounds.Width || y >= bounds.Height)
             throw new InvalidOperationException("point outside the bound window");
         Point from;
-        lock (Motion) from = _point ?? new Point(bounds.Width / 2, bounds.Height / 2);
-        for (int step = 1; step <= Theme.WindowGlideTicks; step++)
+        Rectangle area = WindowArea.Current == null ? new Rectangle(Point.Empty, bounds.Size) : WindowArea.Current.Box;
+        lock (Motion) from = _point ?? new Point(area.X + area.Width / 2, area.Y + area.Height / 2);
+        int ticks = WindowArea.Current == null || Theme.AnimationsEnabled() ? Theme.WindowGlideTicks : 1;
+        for (int step = 1; step <= ticks; step++)
         {
             if (Stopping || StateFiles.StopRequested()) throw new InvalidOperationException("window control stopped");
-            double t = (double)step / Theme.WindowGlideTicks;
+            double t = (double)step / ticks;
             t = t * t * (3 - 2 * t);
             lock (Motion) _point = new Point(from.X + (int)Math.Round((x - from.X) * t),
                 from.Y + (int)Math.Round((y - from.Y) * t));

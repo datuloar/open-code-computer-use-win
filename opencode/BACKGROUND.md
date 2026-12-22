@@ -13,8 +13,9 @@ Never bypass a refusal with another controller, shell or foreground input.
   timeout, missing grant or activation. Never replay a transition. Stop leaves the tab open.
 - Inactive window. Pick a pid from computer_windows, bind with pid and optional window
   title. For parallel windows use parallel:true on capacity with jobs, then on bind in
-  each worker. Keep one target per worker. Use sessions with parallel:true for progress.
-  Bind accepts label and color (#RRGGBB). Batch up to 8 ref steps per window.
+  each worker. Check sessions with parallel:true. Bind takes label and color (#RRGGBB).
+  To share one window, select area by distinct native ref before input. Capture again
+  for area-local pixels. Batch up to 8 ref steps.
   Copy/paste use private field text. Never replay an interrupted batch.
   Stop if active or minimized. Shared tabs and ordinary binds stay exclusive.
 

@@ -177,6 +177,7 @@ public class Indicator : ApplicationContext
         try
         {
             if (StopRequested()) return;
+            if (WindowArea.Current != null) WindowArea.Current.Validate(_background);
             _ticks++;
             WriteHeartbeat();
             if (_browsers != null)

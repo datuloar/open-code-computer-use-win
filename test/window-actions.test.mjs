@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { root } from '../src/backend.js';
-import { WindowEditor, WindowReview, executeWindowPlan, windowPlan, windowOperands } from '../src/window-actions.js';
+import { areaPlan, areaReceipt, WindowEditor, WindowReview, executeWindowPlan, windowPlan, windowOperands } from '../src/window-actions.js';
 import { teamConnection } from '../src/browser-team.js';
 
 const target = '123:456:987';
@@ -123,6 +123,48 @@ test('window profiles and strokes are validated independently of the MCP schema'
     assert.throws(() => windowPlan({ ...stroke, ...bad }));
 });
 
+test('area selection uses a single control or a fresh window point', () => {
+  const select = input => windowPlan({ target, action: 'area', ...input });
+  assert.equal(select({ ref })[0].ref, ref);
+  assert.equal(select({ frame, x: 0, y: 1 })[0].x, 0);
+  for (const bad of [{}, { ref, x: 1 }, { ref, frame }, { ref: '1' }, { ref, label: 'team' },
+    { target: 'chrome:' + '0'.repeat(32), ref }, { frame, x: 1 }, { frame, x: '1', y: 1 },
+    { frame, x: 1.5, y: 0 }, { frame, x: -1, y: 0 }, { frame: 'old', x: 1, y: 2 }])
+    assert.throws(() => select(bad));
+  const token = 'f'.repeat(32);
+  assert.deepEqual(areaReceipt(token + ' field 12 20 100 80'),
+    { key: token, kind: 'field', x: 12, y: 20, width: 100, height: 80 });
+  for (const bad of ['bad', token + ' button 1 1 20 40', token + ' field 0 0 0 40',
+    token + ' surface 8110 122 90 18', token + ' surface 40 112 22 9000'])
+    assert.throws(() => areaReceipt(bad));
+});
+
+test('scoped batches reject mixed references, navigation and cross-field checks before input', () => {
+  const check = steps => areaPlan({ kind: 'field' }, windowPlan({ action: 'batch', target, steps }));
+  const set = { action: 'set', ref, value: 'ok' };
+  check([set, key('Ctrl+A'), { action: 'type', ref, value: 'fine', expect: 'fine' }]);
+  for (const last of [key('Tab'), key('Enter'), { action: 'invoke', ref }, { action: 'inspect', ref: other },
+    { ...set, ref: other }, { ...set, expect: 'ok', check_ref: other }]) assert.throws(() => check([set, last]));
+  assert.throws(() => areaPlan({ kind: 'surface' }, [set]));
+  assert.throws(() => areaPlan({ kind: 'field' }, [{ action: 'click' }]));
+  assert.throws(() => areaPlan({ kind: 'surface' }, [{ action: 'area' }]));
+});
+
+test('a surface translates every endpoint from local pixels and rejects edge overflow', () => {
+  const area = areaReceipt('f'.repeat(32) + ' surface 10 30 100 80');
+  const convert = input => {
+    const plan = windowPlan({ target, frame, ...input });
+    areaPlan(area, plan);
+    return windowOperands(plan[0], area).operands;
+  };
+  const drag = { action: 'drag', x: 0, y: 0, to_x: 99, to_y: 79 };
+  assert.deepEqual(convert(drag).slice(-4), ['10', '30', '109', '109']);
+  assert.deepEqual(convert({ action: 'click', x: 0, y: 4 }).slice(8, 10), ['10', '34']);
+  assert.equal(convert({ action: 'stroke', value: '0 0 40 16 99 79' })[3], '10 30 50 46 109 109');
+  for (const bad of [{ ...drag, x: 100 }, { ...drag, to_y: 80 }, { action: 'stroke', value: '1 1 100 4 25 6' }])
+    assert.throws(() => convert(bad), /outside the chosen area/);
+});
+
 test('Windows native paths preserve both sets of corners and report local pixel changes',
   { skip: process.platform !== 'win32' }, () => {
     const result = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -138,6 +180,7 @@ test('standalone MCP validates batch structure and keeps window tools out of bro
     const schema = list.find(tool => tool.name === 'background').inputSchema.properties;
     assert.equal(!!schema.steps, native);
     assert.equal(schema.action.enum.includes('batch'), native);
+    assert.equal(schema.action.enum.includes('area'), native);
     for (const steps of [[], [null], [{ action: 'set', ref, value: 42 }], [key('Ctrl+X')]]) {
       const reply = await handle('tools/call', { name: 'background', arguments: { action: 'batch', target, steps } });
       assert.equal(reply.result.isError, true);

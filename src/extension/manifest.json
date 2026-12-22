@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "OpenCode Computer Use",
   "description": "Share one tab with your local agent on Windows or macOS. Switch tabs to start. Return to stop.",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "minimum_chrome_version": "106",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqsgFTT8riCqBZVmHf5IrjLFkbNftux0jo+y1mfAd3jYZJyqqS2mb4ev2/v17HbjLy3y+CaHZkokM/8yDd4pVW1lSCL3LfU82ixtY9ekCR6SLMLJPZcmWfaUjfziQ4ZG4bODXX0JjRdJuhFszizg1F6YR1c5s1FiE2gOtOWpN2eLPqq4Kgu9TpSbG3aF6ytM06Kfj56+RF60E8kMo49zqVYDk7ws1ViZrUtp3VyxnIAhNQT3ICdUi0GkusSpjMF3SICw4YsqYXuICI9B/Zf/Y9QxBN28Fri2bE9IRXFNG6WH+0uJiXewgoxbZ4+TWQ+nDzY7t7fSmLVfpoD3TRb3BnwIDAQAB",
   "incognito": "not_allowed",

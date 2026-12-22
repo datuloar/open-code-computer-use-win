@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { backgroundActions, backgroundCli, checkReference, checkTarget, isBrowserTarget, parseBackground } from './background.js';
 
-const extras = ['batch', 'stroke', 'copy', 'paste', 'type'];
+const extras = ['area', 'batch', 'stroke', 'copy', 'paste', 'type'];
 const keyCommands = ['Ctrl+A', 'Ctrl+C', 'Ctrl+V', 'Ctrl+Home', 'Ctrl+End', 'Shift+Left', 'Shift+Right', 'Backspace', 'Delete'];
 const targets = ['set', 'append', 'toggle', 'select', 'expand', 'collapse', 'key', 'copy', 'paste', 'type', 'invoke', 'scroll', 'inspect'];
 const string = { type: 'string' };
@@ -17,7 +17,7 @@ export const windowFields = {
   expect: stepFields.expect, check_ref: string,
 };
 export const windowActions = [...backgroundActions, ...extras];
-export const windowHelp = 'Bind inactive pid with optional label and #RRGGBB color. Batch 1-8 ref steps. expect checks exact field text at check_ref or ref. copy/paste use private field text. stroke value: x y pairs.';
+export const windowHelp = 'Bind inactive pid with optional label and #RRGGBB color. Before writing, area selects one native child by ref or frame+x+y. Use different children to share a window. Capture again for area-local coordinates. Batch 1-8 ref steps. expect checks field text. copy/paste are private. stroke uses x y pairs.';
 
 function exactKeys(input, keys) {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
@@ -63,6 +63,18 @@ export function windowPlan(input) {
   if (label !== undefined || color !== undefined) throw Error('Set label and color on bind only');
   if (action === 'capacity' || action === 'sessions') { backgroundCli(input); return [input]; }
   if (isBrowserTarget(checkTarget(target))) throw Error('Use an inactive native window');
+  if (action === 'area') {
+    if (rest.ref !== undefined) {
+      exactKeys(rest, ['ref']);
+      checkReference(rest.ref);
+    } else {
+      exactKeys(rest, ['frame', 'x', 'y']);
+      if (!Number.isInteger(rest.x) || !Number.isInteger(rest.y) || typeof rest.frame !== 'string')
+        throw Error('Choose a control ref or a window frame with integer x and y');
+      backgroundCli({ action: 'click', target, ...rest });
+    }
+    return [input];
+  }
   if (action === 'batch') {
     exactKeys(rest, ['steps']);
     if (!Array.isArray(rest.steps) || rest.steps.length < 1 || rest.steps.length > 8) throw Error('Expected 1-8 steps');
@@ -82,7 +94,46 @@ export function windowPlan(input) {
   return [input];
 }
 
-export function windowOperands(input) {
+export function areaReceipt(response) {
+  const match = /^([a-f0-9]{32}) (field|surface) (\d+) (\d+) (\d+) (\d+)$/.exec(response);
+  if (!match) throw Error('Invalid area binding');
+  const [x, y, width, height] = match.slice(3).map(Number);
+  if (width < 2 || height < 2 || x + width > 8192 || y + height > 8192) throw Error('Invalid area bounds');
+  return { key: match[1], kind: match[2], x, y, width, height };
+}
+
+export function areaPlan(area, steps) {
+  const surface = area.kind === 'surface';
+  const actions = surface ? ['click', 'drag', 'stroke'] : ['set', 'append', 'copy', 'paste', 'type'];
+  const first = steps[0].ref;
+  for (const { action, value, ref, check_ref } of steps) {
+    if (ref !== first || check_ref !== undefined && check_ref !== ref)
+      throw Error('Use a single field reference for all steps and checks in this area');
+    if (['inspect', 'tree', 'capture'].includes(action) || actions.includes(action)) continue;
+    if (!surface && action === 'key' && keyCommands.includes(value)) continue;
+    throw Error('Action unavailable in this area. Use a separate window for shared commands.');
+  }
+}
+
+function areaCoordinates(input, area) {
+  const local = (n, axis) => {
+    if (!Number.isInteger(n) || n < 0 || n >= (axis ? area.height : area.width))
+      throw Error('Point outside the chosen area. Use coordinates from its own capture.');
+    return n + (axis ? area.y : area.x);
+  };
+  if (input.action === 'stroke')
+    return { ...input, value: input.value.split(' ').map((v, i) => local(Number(v), i % 2)).join(' ') };
+  if (!['click', 'drag'].includes(input.action)) return input;
+  const result = { ...input, x: local(input.x, 0), y: local(input.y, 1) };
+  if (input.action === 'drag') {
+    result.to_x = local(input.to_x, 0);
+    result.to_y = local(input.to_y, 1);
+  }
+  return result;
+}
+
+export function windowOperands(input, area) {
+  if (area) input = areaCoordinates(input, area);
   if (input.action === 'stroke') return { action: 'stroke', writes: true, target: input.target,
     operands: ['stroke', input.target, '', input.value, '', '', '6', input.frame, '0', '0', '0', '0'] };
   return parseBackground(backgroundCli(input).slice(1));

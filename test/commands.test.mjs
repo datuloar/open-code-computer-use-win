@@ -30,6 +30,16 @@ test('touch-pair is gated and keeps each complete window identity beside its own
     assert.throws(() => touchPairArgs(a, b + suffix));
 });
 
+test('one target shares one touch frame and rejects contact regions without clearance', () => {
+  const target = '10:20:30 ' + 'c'.repeat(24) + ' ';
+  const a = target + '30 120 80 50 110 110';
+  for (const b of ['122 140 175 60', '10 132 140 155', '18 25 18 115', '85 38 160 12'])
+    assert.deepEqual(touchPairArgs(a, target + b), [...a.split(' '), ...(target + b).split(' ')]);
+  for (const b of ['121 140 175 60', '10 131 140 155', '10 28 80 118 150 28', '110 110 30 120'])
+    assert.throws(() => touchPairArgs(a, target + b), /12 pixels/);
+  assert.throws(() => touchPairArgs(a, target.replace('c', 'd') + '140 120 220 70'), /frames differ/);
+});
+
 test('command names are unique, kebab-case and documented for --help', () => {
   const names = COMMANDS.map((command) => command.name);
   assert.equal(new Set(names).size, names.length, 'two commands share a name');

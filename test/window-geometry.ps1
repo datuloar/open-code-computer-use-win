@@ -18,6 +18,14 @@ $leftFrames = @($times | ForEach-Object { $left.At($_) })
 $rightFrames = @($times | ForEach-Object { $right.At($_) })
 foreach ($point in $a) { if (!$leftFrames.Contains($point)) { throw 'Corner lost on left path' } }
 foreach ($point in $b) { if (!$rightFrames.Contains($point)) { throw 'Corner lost on right path' } }
+if ($left.Separate($right)) { throw 'Intersecting paths accepted' }
+foreach ($gap in 11,12) {
+    $neighbour = [Collections.Generic.List[Drawing.Point]]::new()
+    $neighbour.Add([Drawing.Point]::new((50 + $gap), 4))
+    $neighbour.Add([Drawing.Point]::new((50 + $gap), 27))
+    $other = [OpenCodeCu.StrokePath]::new($neighbour)
+    if ($left.Separate($other) -ne ($gap -ge 12) -or $other.Separate($left) -ne ($gap -ge 12)) { throw 'Bad path separation' }
+}
 $invalid = [Collections.Generic.List[Drawing.Point]]::new()
 $invalid.Add($a[0])
 $invalid.Add($a[0])
@@ -26,15 +34,19 @@ try { [void][OpenCodeCu.StrokePath]::new($invalid) } catch { $refused = $true }
 if (!$refused) { throw 'Duplicate point accepted' }
 $bmp = [Drawing.Bitmap]::new(72, 72)
 try {
-    $tracker = [OpenCodeCu.WindowEvidence]::new($bmp.Size, $a[0], $a)
+    $tracker = [OpenCodeCu.WindowEvidence]::new($bmp.Size, $a[0], $a, [Drawing.Rectangle]::new(0, 0, 51, 72))
     $tracker.Observe($bmp)
     $tracker.Observe($bmp)
     if ($tracker.Status($false) -ne 'UNCHANGED') { throw 'False positive on same frame' }
+    $bmp.SetPixel(51, 1, [Drawing.Color]::Red)
+    $tracker.Observe($bmp)
+    if ($tracker.PathChanged -or $tracker.Status($false) -ne 'UNCHANGED' -or $tracker.Coverage() -ne '0/4 samples') { throw 'Counted changes across the area edge' }
     $bmp.SetPixel(68, 68, [Drawing.Color]::Blue)
     $tracker.Observe($bmp)
     if ($tracker.Status($true) -ne 'CHANGED elsewhere only') { throw 'False positive on unrelated pixels' }
     $bmp.SetPixel(50, 1, [Drawing.Color]::Blue)
     $tracker.Observe($bmp)
+    if (!$tracker.PathChanged -or $tracker.Coverage() -ne '1/4 samples') { throw 'Path coverage overestimated' }
     if ($tracker.Status($true) -notlike 'CHANGED near path*') { throw 'Missing path change' }
 } finally { $bmp.Dispose() }
 Write-Output 'Geometry OK'

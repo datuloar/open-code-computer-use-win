@@ -63,7 +63,7 @@ public sealed class TouchPreview : IDisposable
             if (_arrows[i] == null)
             {
                 string agent = Theme.AgentLabels[i].ToString();
-                _renderers[i] = new PointerRenderer(p, true, agent);
+                _renderers[i] = new PointerRenderer(p, true, agent, true);
                 _arrows[i] = new LayeredWindow(new Rectangle(0, 0, PointerRenderer.Size, PointerRenderer.Size));
                 _arrows[i].Text = _arrows[i].AccessibleName = "OpenCode touch Agent " + agent;
             }

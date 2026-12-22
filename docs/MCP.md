@@ -161,7 +161,7 @@ On Windows, start a separate local stdio server with
 Verify that initialization reports `computer-window-team`. Older versions can ignore flags.
 This mode exposes `windows`, `session`, `background` and `indicator`.
 
-1. Use `windows` to identify two inactive applications on the primary display.
+1. Use `windows` to identify the inactive windows on the primary display.
    Call `background` with `{"action":"capacity","jobs":2}`. Use at most `recommended`
    additional workers. Six is the display limit. The recommendation also considers
    free memory, logical processors and space for visible countdowns.
@@ -170,10 +170,11 @@ This mode exposes `windows`, `session`, `background` and `indicator`.
    omit the token and use the default session. No shared key is needed.
 3. Each worker calls `background` with `{"action":"bind","pid":1234}` and its own
    observed PID. Add `window` to disambiguate by title. Keep its target and refs private.
-   Reads use UI Automation or a window-local capture. The first write reserves that
-   window across processes and starts its own countdown. A second writer is refused.
+   Reads use UI Automation or a window-local capture. By default, the first write reserves
+   the whole window across processes and starts a countdown. To share a window,
+   [select a different control per worker](#share-one-window) before writing.
 4. Send calls sequentially per worker. Use `set` with a current ref for supported fields.
-   For a drag, pass the latest `capture` frame and window-local endpoints in one control.
+   For a drag, pass the latest `capture` frame and both endpoints in its coordinate system.
    Verify the result before continuing. `sessions` shows this connection's workers.
 5. Call `indicator` with `{"action":"stop"}` for each worker. Disconnecting releases
    that connection. Physical Esc stops all workers. Focus, minimization or closure
@@ -186,6 +187,38 @@ Omit the flag for subsequent actions on a bound target. Each agent calls
 
 A delivered message does not guarantee that an app drew a line. Inspect a fresh capture.
 Never switch to global input on a background refusal.
+
+### Share one window
+
+Use Windows v1.12.0 or later for every worker. Check that the `background` action
+list includes `area`. Each worker needs its own session. Both can bind the same PID and
+window title. Keep that window visible and another application focused.
+
+1. Give each worker a different task and pointer name. For example, in the 7-Zip
+   archive dialog, one worker can edit the archive name and another the volume size.
+   Do not submit the dialog while either worker is editing.
+2. In each session, find the intended control in the returned tree. Call
+   `background` with `{"action":"area","target":"<target>","ref":"<ref>"}` using
+   that worker's values. Selection does not send input. The first write reserves
+   the control and starts the visible countdown. A duplicate, an overlapping
+   control or a whole-window writer will be refused.
+3. For `AREA field`, use `set`, `append` or private text editing. All steps and checks
+   in a batch must use the same ref. Read `tree` and `inspect` again to verify the result.
+   A changed field can have a new ref. Tab, Enter and shared commands are unavailable.
+4. For `AREA surface`, call `capture` again. The top left of this new image is
+   `0,0`. Use its frame for `click`, `drag` or `stroke`. Inspect the result with a
+   fresh capture. Another worker can draw in its own control without invalidating yours.
+5. Stop each worker before moving the window, changing the layout or submitting the
+   form. A moved or resized control invalidates its binding. To change areas, stop
+   and bind again.
+
+For a drawing surface without a ref, first capture the whole window and select
+`{"action":"area","target":"<target>","frame":"<frame>","x":120,"y":80}` with
+a point inside the surface. The server selects the native child at that point.
+For a single drawing surface, [paired touch](#paired-touch-on-windows) can send
+both strokes in the foreground. Use separate windows if workers need independent
+tools, selections or undo histories.
+The reservation coordinates input. The app can still change other fields in response.
 
 ### Window batches
 
@@ -268,22 +301,27 @@ Use the full Windows server on an interactive desktop for an explicitly authoriz
 foreground task. This mode sends two simultaneous finger contacts. It can move focus
 between the windows. The background-only catalog and the two team servers omit this tool.
 
-1. Open two disposable documents side by side on the primary display. Select a brush
-   and colour in each app. Keep both paths visible and one target in front.
-2. Give each worker a different canvas to plan. One coordinator holds the desktop
-   session. It calls `background` with `action: "bind"`, PID and optional title for
-   each target, omitting `parallel`. Read the full `TARGET` identifiers.
+1. Start with one disposable canvas (v1.12.0+) or two windows side by side on the
+   primary display. Choose the brush and colour. Keep both paths visible. The shared
+   window or one of the separate windows must be in front.
+2. Assign one stroke to each worker. One coordinator owns the desktop session.
+   It calls `background` with `action: "bind"`, PID and optional title once per
+   window, omitting `parallel`. Read the full `TARGET` identifiers.
 3. Use `background` with `action: "capture"` for each target. Each result includes
    a PNG and a fresh `FRAME` key. Measure in pixels relative to the top left of that
    window, including its borders. Pick points inside the canvas, away from edges.
+   For one canvas, use the same target and frame twice. Keep both paths on the same
+   native surface. Their bounding boxes must be separated by at least 12 pixels
+   horizontally or vertically. Account for the brush width when choosing the gap.
 4. The coordinator calls `touch_pair` (OpenCode `computer_touch_pair`) once with
    both strokes. Each argument is one space-separated string in the order
-   `target frame x y x y ...`. Each path accepts 2–32 points. These identifiers are examples.
+   `target frame x y x y ...`. Each path accepts 2–32 points. This example uses one
+   canvas. Substitute your observed identifiers and coordinates.
 
 ```json
 {
   "a": "48210:1234:133900000000000000 62dcf8efde0c25611b09e456 180 480 420 340 560 480",
-  "b": "48218:1250:133900000000000010 a8800bb3247b5ca423ca83c1 210 530 580 530"
+  "b": "48210:1234:133900000000000000 62dcf8efde0c25611b09e456 610 530 895 530"
 }
 ```
 
@@ -291,17 +329,26 @@ between the windows. The background-only catalog and the two team servers omit t
    without a single agent label or cursor replacement. Both A and B appear for the
    gesture. The two paths start and end together. The coordinator can change palette
    selections with separate PID-pinned clicks between pairs.
-6. Capture both targets again. Check actual ink along each path and refresh both
-   frame keys before another pair. Stop on focus loss, partial input or ignored touch.
+6. Read each path's pixel-change count. For example, `32/33 samples` means pixels
+   changed within three pixels of 32 of the 33 sampled positions. An app can change
+   pixels by zooming. Capture each window again, check the actual ink on both paths
+   and use the fresh frame for the next pair. The server warns if either path has no
+   observed pixel changes. Stop on missing evidence, partial input or lost focus.
    Never replay a pair whose outcome is unknown. Call `indicator` with `action: "stop"`
    when finished. Physical Esc stops input.
 
 The CLI command `touch-pair` takes the tokens from both paths as individual arguments
 with a visible default desktop indicator. The command refuses broker mode, stale
-frames, a repeated target, Chromium bindings and paths crossing another input surface.
+frames, Chromium bindings and paths crossing another input surface.
+On one shared canvas the two pointers use the same brush, colour and undo history.
+Windows sends both contacts together. Support depends on how the app handles touch.
 Two Paint 11.2609.441.0 windows completed ten pairs of strokes with different
 paths. The test checked each canvas after every pair and both saved PNGs. Other
-apps may pan, zoom or ignore touch.
+apps may pan, zoom or ignore touch. LibreOffice Draw 26.8.3.1 left the test page
+unchanged with two contacts. A separate mouse drag produced a line. Do not retry
+an ignored pair automatically or switch input methods without inspecting the page.
+In Snipping Tool 11.2610.26.0 the gesture moved and scaled the image instead of
+leaving two strokes.
 
 ## Visible Windows turns
 

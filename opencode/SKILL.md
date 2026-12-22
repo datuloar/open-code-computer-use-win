@@ -13,9 +13,10 @@ compatibility: OpenCode on an interactive Windows desktop with Node.js 18+ and W
 
 ## Background work
 
-For inactive windows use parallel:true on capacity, sessions and bind per worker.
-Keep targets private. Bind takes label and color (#RRGGBB). Batch 1-8 ref steps
-per window. Copy/paste use private field text. Never replay a partial batch.
+For inactive windows use parallel:true on capacity, sessions and bind. Use label and
+color (#RRGGBB). To share a window, select area by distinct native ref before input.
+Recapture for area-local pixels. Batch 1-8 ref steps. Copy/paste use private text.
+Never replay a partial batch.
 
 Use `computer_background`. Bind inactive pid, edge/chrome with url for a fresh browser or
 edge_tab/chrome_tab with only the user-shared HTTPS origin as url. Reuse target and refs.
@@ -24,9 +25,8 @@ For isolated browsers use query on open, navigate or tree to match labels. For m
 repeat tree with the same query and next offset. Inspect a ref to read its value.
 Use fresh frames and local points only for authorized captures. Verify and stop.
 Never fall back to foreground. The desktop tools below apply only in Both mode.
-Use capacity with jobs set to the unassigned independent job count. Start up to recommended
-new isolated sessions, never above additional. Reuse browsers for related pages.
-Use the same resource key per write target. Check sessions for progress. Keep targets private.
+Call capacity with jobs left. Start up to recommended isolated sessions within additional.
+Reuse browsers for related pages. Use one resource key per write target. Keep targets private.
 Stop ends your browser. Physical ESC stops all.
 
 ## Choose the smallest observation
@@ -89,11 +89,11 @@ unsupported or unavailable values need cropped OCR or an image if authorized. Ne
 complete value from a truncated prefix. Optional state includes readOnly, toggle and selection.
 Report any verification gaps.
 
-For two visible Paint windows use full foreground mode. One coordinator uses ordinary
-bind and capture on each, then computer_touch_pair with a and b each "target frame x y x y ..."
-(2-32 local points). Keep one window active. Use the default indicator. Touch can change focus.
-Check fresh images of both strokes before continuing. Never replay a partial pair.
-Verify the first stroke after changing tools and check the saved image.
+For two strokes use full foreground mode. One coordinator binds and captures each
+visible window once, then calls computer_touch_pair with a and b each "target frame x y x y ..."
+(2-32 local points). For one canvas use the same frame and target twice, path boxes 12px
+apart, one tool and colour. Keep one window active. Use the default indicator. Touch can change focus.
+Verify both strokes in a fresh capture and check the saved image. Never replay a partial pair.
 
 ## Common call arguments
 
@@ -120,8 +120,7 @@ Idle control expires after 60 seconds.
 2000 characters per call. `computer_press` accepts `Enter`, `Esc`, `Tab`, `PageDown`, `ctrl+l`,
 `ctrl+shift+t` and other named keys. Negative scroll notches go down or right; positive goes up
 or left. For scrolling at a point, provide both x and y.
-Interrupted typing may have entered part of the text. Inspect the existing value before retrying;
-do not blindly repeat the entire call. Check for extra or duplicate characters when verifying.
+After interrupted typing, inspect before retrying. Check for extra or duplicate characters.
 
 Physical ESC blocks input until the user runs `opencode-cu resume`. Report where work stopped.
 Never run resume yourself, delete cancellation state or bypass the gate.

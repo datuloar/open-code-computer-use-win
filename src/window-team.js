@@ -5,7 +5,7 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { BackendHost } from './host.js';
 import { brokerIsUp, humanStopSeconds, serveCommand, temp } from './backend.js';
 import { backgroundImage } from './background.js';
-import { executeWindowPlan, windowOperands, windowPlan, WindowEditor, WindowReview } from './window-actions.js';
+import { areaPlan, areaReceipt, executeWindowPlan, windowOperands, windowPlan, WindowEditor, WindowReview } from './window-actions.js';
 import { parseAnnounceSeconds } from './settings.js';
 
 const text = value => ({ content: [{ type: 'text', text: value }] });
@@ -38,6 +38,7 @@ class WindowSession {
 
   alive() {
     return !this.closing && (!this.lease || this.lease.kind() === 'window') &&
+      (!this.area || this.areaHost && this.host.child === this.areaHost) &&
       (!this.agent || this.host.child && existsSync(this.prefix + 'ready') && !blocked());
   }
 
@@ -75,6 +76,8 @@ class WindowSession {
     if (['sessions', 'capacity'].includes(action)) throw Error('Use an inactive native window');
     if (action === 'bind' ? this.target : !this.target || this.target !== target)
       throw Error('Use the window bound to this session');
+    if (this.area) areaPlan(this.area, steps);
+    if (action === 'area' && this.agent) throw Error('Select an area before input. Stop and bind again.');
     const check = () => {
       signal.throwIfAborted();
       if (!this.alive() || blocked()) throw Error('Window control stopped; check physical ESC or broker state');
@@ -90,25 +93,37 @@ class WindowSession {
         this.label = args.label;
         this.color = args.color;
       }
+      if (action === 'area') {
+        this.editor.reset();
+        const response = await this.host.call(['window-area', target, args.ref ?? '', args.frame ?? '',
+          String(args.x ?? ''), String(args.y ?? '')], 15000);
+        this.areaHost = this.host.child;
+        this.area = areaReceipt(response);
+        check();
+        const { kind, x, y, width, height } = this.area;
+        return text(`AREA ${kind} ${width}x${height} at ${x},${y}. First write reserves this control. ` +
+          (kind === 'field' ? 'Use this field only.' : 'Capture again. Use area-local pixels.'));
+      }
+      const scope = this.area ? [this.area.key] : [];
       const dispatch = async (input, expected) => {
         check();
-        const { writes, operands } = windowOperands(input);
+        const { writes, operands } = windowOperands(input, this.area);
         let guard = '';
         if (writes) {
-          guard = await this.host.call(['background-check', ...operands, ''], 15000);
+          guard = await this.host.call(['background-check', ...operands, '', ...scope], 15000);
           check();
           if (expected !== undefined && expected !== guard) throw Error('Field changed before edit');
           if (!this.agent) {
             const seconds = parseAnnounceSeconds(process.env.OPENCODE_CU_ANNOUNCE_SECONDS);
             this.starting = true;
-            this.agent = await this.host.call(['window-start', target, String(seconds), this.label ?? '', this.color ?? '']);
+            this.agent = await this.host.call(['window-start', target, String(seconds), this.label ?? '', this.color ?? '', ...scope]);
             if (!/^[A-F]$/.test(this.agent)) throw Error('Window indicator unavailable');
             this.starting = false;
             check();
           }
         }
         if (writes) submitted = true;
-        const send = () => this.host.call(['background', ...operands, guard]);
+        const send = () => this.host.call(['background', ...operands, guard, ...scope]);
         const output = writes ? await this.review.submit(send) : await send();
         check();
         return output;
@@ -122,7 +137,7 @@ class WindowSession {
       if (action === 'capture') {
         const image = backgroundImage(result);
         this.review.observed();
-        return { content: [{ type: 'text', text: `FRAME ${image.frame} ${image.size} window-local pixels` },
+        return { content: [{ type: 'text', text: `FRAME ${image.frame} ${image.size} ${this.area ? 'area' : 'window'}-local pixels` },
           { type: 'image', data: image.data, mimeType: 'image/png' }] };
       }
       if (action === 'tree' || action === 'inspect' || args.expect !== undefined ||
@@ -131,7 +146,7 @@ class WindowSession {
       return text(result + (this.agent && action !== 'tree' ? '\nAgent ' + this.agent + ' · stop when done.' : ''));
     } catch (error) {
       if (submitted) this.review.pending = true;
-      if (this.starting || action === 'bind' || !this.alive() || signal.aborted) await this.close();
+      if (this.starting || action === 'area' || action === 'bind' || !this.alive() || signal.aborted) await this.close();
       throw error;
     } finally {
       signal.removeEventListener('abort', abort);
@@ -166,7 +181,8 @@ export function windowDriver() {
       const available = blocked() ? 0 : Math.min(maxWorkers - slots.size, Number(await observer.call(['window-capacity'])));
       return { available, recommended: Math.min(available, capacityLimit(), jobs) };
     },
-    status: () => ({ agents: [...slots.values()].map(s => ({ agent: s.agent ?? null, label: s.label, color: s.color, busy: !!s.busy })) }),
+    status: () => ({ agents: [...slots.values()].map(s => ({ agent: s.agent ?? null, label: s.label, color: s.color, busy: !!s.busy,
+      area: s.area && { kind: s.area.kind, x: s.area.x, y: s.area.y, width: s.area.width, height: s.area.height } })) }),
     run(lease, args, signal) {
       lease.require('window');
       if (args.action === 'bind') windowPlan(args);

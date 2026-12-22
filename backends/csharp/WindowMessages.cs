@@ -70,7 +70,7 @@ public static class WindowMessages
         return point;
     }
 
-    private static IntPtr Child(BackgroundWindow window, Rectangle bounds, int x, int y)
+    internal static IntPtr Child(BackgroundWindow window, Rectangle bounds, int x, int y)
     {
         IntPtr handle = window.Handle;
         for (int level = 0; level < 32; level++)
@@ -83,6 +83,17 @@ public static class WindowMessages
             handle = hit;
         }
         throw new InvalidOperationException("cannot identify the destination control");
+    }
+
+    internal static void CheckPointerControl(IntPtr child)
+    {
+        StringBuilder name = new StringBuilder(256);
+        if (Native.GetClassName(child, name, name.Capacity) == 0) throw new InvalidOperationException("unknown native control");
+        string type = name.ToString().ToLowerInvariant();
+        if (type.StartsWith("windowsforms10.")) type = type.Substring(15).Split('.')[0];
+        if (type == "button" || type == "edit" || type.StartsWith("richedit") || type == "combobox" ||
+            type == "listbox" || type == "syslistview32" || type == "systreeview32" || type == "sysheader32")
+            throw new InvalidOperationException("this control may take focus on pointer input; use its numbered ref");
     }
 
     public static string Pointer(BackgroundWindow window, string action, string frame, int x, int y, int endX, int endY,
@@ -123,13 +134,14 @@ public static class WindowMessages
                 samples.Add(new Point(x + (endX - x) * i / 12, y + (endY - y) * i / 12));
         }
         IntPtr child = Child(window, bounds, x, y);
-        StringBuilder name = new StringBuilder(256);
-        if (Native.GetClassName(child, name, name.Capacity) == 0) throw new InvalidOperationException("unknown native control");
-        string type = name.ToString().ToLowerInvariant();
-        if (type.StartsWith("windowsforms10.")) type = type.Substring(15).Split('.')[0];
-        if (type == "button" || type == "edit" || type.StartsWith("richedit") || type == "combobox" ||
-            type == "listbox" || type == "syslistview32" || type == "systreeview32" || type == "sysheader32")
-            throw new InvalidOperationException("this control may take focus on pointer input; use its numbered ref");
+        CheckPointerControl(child);
+        WindowArea area = WindowArea.Current;
+        if (area != null)
+        {
+            area.CheckPoint(x, y);
+            if (area.Child != child) throw new InvalidOperationException("pointer outside the chosen control");
+            foreach (Point sample in samples) area.CheckPoint(sample.X, sample.Y);
+        }
         POINT start = Local(child, bounds, x, y);
         bool drag = samples.Count != 0;
         POINT end = drag ? Local(child, bounds, endX, endY) : start;
@@ -145,7 +157,8 @@ public static class WindowMessages
         WindowEvidence evidence = null;
         if (StateFiles.WindowTeam)
         {
-            evidence = new WindowEvidence(bounds.Size, new Point(x, y), samples);
+            evidence = new WindowEvidence(bounds.Size, new Point(x, y), samples,
+                area == null ? new Rectangle(Point.Empty, bounds.Size) : area.Box);
             WindowWorker.Aim(window, x, y);
             if (frame != window.Capture(false, evidence.Observe) || drag && Child(window, bounds, endX, endY) != child)
                 throw new InvalidOperationException("target changed; capture the window again");

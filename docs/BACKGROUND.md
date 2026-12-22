@@ -28,6 +28,12 @@ OpenCode session. Start up to `recommended` workers and wait at zero. Use
 Use `{"action":"sessions","parallel":true}` for status. Other clients can use
 [the window team server](MCP.md#parallel-windows).
 
+For two independent fields or canvases in one window, give both workers the same PID.
+Each worker must [choose its own area](MCP.md#share-one-window) before writing.
+The default binding still reserves the whole window. Add `--shared` to the test
+below to see two named pointers draw in the same window. For one shared canvas,
+[paired touch](MCP.md#paired-touch-on-windows) needs explicit foreground access.
+
 Each writer owns a separate indicator and a pointer marked A through F. The arrow shows
 the local destination of a control action or drag. A click pulse follows the window's
 acknowledgement of a button press. A covered point has no visible arrow. Moving the
@@ -147,7 +153,7 @@ merges the layers. No personal profiles or model provider are used.
 The test leaves `replay.html`, `strokes.json`, `poster.png`, `canvas.png` and `report.json` in a new
 `dist/paint-*` directory. The offline viewer replays the recorded coordinates at a readable
 pace and interpolates travel between strokes. It can pause, seek and export the canvas.
-This tests shared web content. For two native Paint windows, use
+This tests shared web content. For a native drawing surface or two windows, use
 [paired touch](MCP.md#paired-touch-on-windows) in a dedicated foreground session.
 
 ## Share a signed-in tab

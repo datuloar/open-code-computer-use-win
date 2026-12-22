@@ -348,7 +348,13 @@ export function touchPairArgs(a, b) {
     return [target, frame, ...coords.map(String)];
   }
   const left = stroke(a), right = stroke(b);
-  if (left[0] === right[0]) throw new ToolError('touch targets must differ');
+  if (left[0] === right[0]) {
+    if (left[1] !== right[1]) throw new ToolError('touch frames differ. Use one fresh capture for both paths');
+    const range = (path, axis) => path.slice(2).filter((_, i) => i % 2 === axis).map(Number);
+    const separate = (a, b) => Math.max(...a) + 12 <= Math.min(...b) || Math.max(...b) + 12 <= Math.min(...a);
+    if (![0, 1].some(axis => separate(range(left, axis), range(right, axis))))
+      throw new ToolError('keep the two touch paths in separate boxes at least 12 pixels apart');
+  }
   return [...left, ...right];
 }
 
@@ -749,7 +755,7 @@ export const COMMANDS = [
   {
     name: 'touch-pair',
     args: '<target frame x y x y ...> <target frame x y x y ...>',
-    summary: 'draw simultaneous touch strokes in two visible windows using local coordinates',
+    summary: 'draw two simultaneous touch strokes on one visible canvas or in two windows',
     gated: true,
     run: runTouchPair,
   },

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createOpenCodeHooks } from '../src/opencode.js';
 import { closeManagers, exerciseManagers, launchManagers, managerField } from './window-apps.mjs';
 import { once } from 'node:events';
+import { exerciseAreas } from './window-areas.mjs';
 import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,18 +17,20 @@ export async function windowsTest({ fixture, pass, report, folder }) {
   const baseline = new Set(state());
   const files = () => state().filter(f => !baseline.has(f));
   const real = process.argv.includes('--real-apps');
+  const shared = process.argv.includes('--shared');
   if (real && !process.argv.includes('--prepare-focus')) throw Error('Use --prepare-focus with --real-apps');
   const windows = [];
   try {
-    if (real) await launchManagers(folder, windows);
+    if (real) await launchManagers(folder, windows, shared);
+    else if (shared) windows.push(await fixture(false, 'Split'));
     else windows.push(await fixture(false, 'Left'), await fixture(false, 'Right'));
-    await exercise({ windows, fixture, pass, report, folder, real, files });
+    await exercise({ windows, fixture, pass, report, folder, real, shared, files });
   } finally {
     if (real) closeManagers(windows);
   }
 }
 
-async function exercise({ windows, fixture, pass, report, folder, real, files }) {
+async function exercise({ windows, fixture, pass, report, folder, real, shared, files }) {
   const human = await fixture(true, 'Front');
   await human.send('track');
   const before = await human.send('activity');
@@ -36,7 +39,7 @@ async function exercise({ windows, fixture, pass, report, folder, real, files })
   const routed = process.argv.includes('--routed');
   const owner = 'window-test:' + randomUUID();
   const hooks = createOpenCodeHooks({ owner });
-  async function connect(app) {
+  async function connect(app, i = windows.indexOf(app)) {
     const sessionID = randomUUID();
     const server = spawn(process.execPath, [join(root, 'opencode/mcp.js'), ...routed ? [] : ['--window-team']], {
       windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env,
@@ -70,16 +73,20 @@ async function exercise({ windows, fixture, pass, report, folder, real, files })
       }
     }
     const { text } = await call('background', { action: 'bind', pid: app.pid, window: app.title, depth: real ? 10 : 6,
-      label: app === windows[0] ? 'Forest' : 'Sea', color: app === windows[0] ? '#84E8AB' : '#81C6FF' });
+      label: real && shared ? (i ? 'Volume' : 'Archive') : (i ? 'Sea' : 'Forest'), color: i ? '#81C6FF' : '#84E8AB' });
     const target = /^TARGET (\S+)/.exec(text)?.[1];
     let ref = /\[(\d+-\d+-[a-f0-9]{16})\]/.exec(text.split('\n').find(row => row.includes('"Test editor"')))?.[1];
     assert.ok(target && (real || ref), 'Expected a bound test window');
     const bg = (action, extra = {}, refuse) => call('background', { action, target, ...extra }, refuse);
-    if (real) ref = await managerField(app, text, target, bg);
-    return { target, ref, bg, call, set: (value, refuse) => bg('set', { ref, value }, refuse),
+    if (real && !shared) ref = await managerField(app, text, target, bg);
+    return { target, ref, bg, call, tree: text, set: (value, refuse) => bg('set', { ref, value }, refuse),
       stop: () => call('indicator', { action: 'stop' }) };
   }
   try {
+    if (shared) {
+      await exerciseAreas({ app: windows[0], connect, real, human, before, pass, report, folder, files });
+      return;
+    }
     const [a, b] = await Promise.all(windows.map(connect));
     const pair = [a, b];
     await a.bg('tree', { target: b.target }, /bound to this session/);

@@ -83,6 +83,7 @@ public sealed class BackgroundWindow
         string fixture = Environment.GetEnvironmentVariable("OPENCODE_CU_FIXTURE_PID");
         if (!string.IsNullOrEmpty(fixture) && fixture != Pid.ToString())
             throw new InvalidOperationException("background target is outside the test fixture");
+        if (WindowArea.Current != null) WindowArea.Current.Validate(this);
         if (!writing) return;
         if (!Inactive())
             throw new InvalidOperationException("the target app must stay in the background; let the user switch away");
@@ -119,6 +120,7 @@ public sealed class BackgroundWindow
 
     public void CheckNode(UiTree.Node node)
     {
+        if (WindowArea.Current != null) WindowArea.Current.CheckNode(node);
         AutomationElement current = node.Element;
         for (int level = 0; level < 32 && current != null; level++)
         {
@@ -173,17 +175,21 @@ public sealed class BackgroundWindow
                 if (frame.GetPixel(x, y) != first) { varied = true; break; }
             if (!varied) throw new InvalidOperationException("blank window capture; use the UIA tree");
             if (observe != null) observe(frame);
+            WindowArea area = WindowArea.Current;
+            using (Bitmap crop = area == null ? null : frame.Clone(area.Box, frame.PixelFormat))
             using (System.IO.MemoryStream buffer = new System.IO.MemoryStream())
             using (SHA256 hash = SHA256.Create())
             {
-                frame.Save(buffer, ImageFormat.Png);
+                Bitmap view = crop ?? frame;
+                view.Save(buffer, ImageFormat.Png);
                 if (buffer.Length > 8000000) throw new InvalidOperationException("capture too large; use the UIA tree");
                 byte[] bytes = buffer.ToArray();
-                hash.TransformBlock(Encoding.UTF8.GetBytes(Target), 0, Target.Length, null, 0);
+                string identity = area == null ? Target : Target + "/" + area.Key;
+                hash.TransformBlock(Encoding.UTF8.GetBytes(identity), 0, identity.Length, null, 0);
                 hash.TransformFinalBlock(bytes, 0, bytes.Length);
                 string key = BitConverter.ToString(hash.Hash, 0, 12).Replace("-", "").ToLowerInvariant();
                 if (!image) return key;
-                return "FRAME " + key + " " + frame.Width + "x" + frame.Height + " " + Convert.ToBase64String(bytes);
+                return "FRAME " + key + " " + view.Width + "x" + view.Height + " " + Convert.ToBase64String(bytes);
             }
         }
     }

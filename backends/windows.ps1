@@ -134,6 +134,7 @@ $sources = @(
     'ListSelection',
     'WindowEvidence',
     'WindowMessages',
+    'WindowArea',
     'WindowSeat',
     'WorkspaceStartup',
     'WorkspaceProcess',
@@ -437,7 +438,7 @@ function Invoke-Dispatch {
             $Command -in @('broker-loop', 'serve'))) {
         throw "$Command runs in its own process and cannot be sent to a serving backend"
     }
-    if ([OpenCodeCu.StateFiles]::WindowTeam -and $Command -notin @('window-start', 'window-stop', 'background', 'background-check')) {
+    if ([OpenCodeCu.StateFiles]::WindowTeam -and $Command -notin @('window-start', 'window-stop', 'window-area', 'background', 'background-check')) {
         throw 'this worker accepts window-local actions only'
     }
     $label = Get-ActionLabel
@@ -455,8 +456,13 @@ function Invoke-Dispatch {
             }
             Write-Output ([OpenCodeCu.Workspace]::Run(((Arg 0) -eq 'check')))
         }
+        'window-area' {
+            if (-not $script:Serving) { throw 'areas require a private worker' }
+            Write-Output ([OpenCodeCu.WindowArea]::Select((Arg 0), (Arg 1), (Arg 2), (Arg 3), (Arg 4)))
+        }
         'window-start' {
             if (-not $script:Serving) { throw 'window agents require a private worker' }
+            [OpenCodeCu.WindowArea]::CheckKey((Arg 4))
             Write-Output ([OpenCodeCu.WindowWorker]::Start((Arg 0), [int](Arg 1), (Arg 2), (Arg 3)))
         }
         'window-stop' {

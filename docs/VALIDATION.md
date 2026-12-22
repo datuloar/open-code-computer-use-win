@@ -28,6 +28,7 @@ disconnect cleanup. Run the tests separately from other desktop checks.
 node src/cli.js self-test
 node test/background-desktop.mjs
 node test/background-desktop.mjs --windows --prepare-focus
+node test/background-desktop.mjs --touch --prepare-focus
 node test/background-desktop.mjs --windows --prepare-focus --routed
 node test/browser-desktop.mjs edge
 node test/browser-desktop.mjs chrome
@@ -60,17 +61,37 @@ Run each `--windows` check separately. The first uses two `--window-team` client
 The second routes the same task through OpenCode session hooks. Both draw in two
 fixture windows while a third window holds focus.
 
-For [paired touch](MCP.md#paired-touch-on-windows), use two blank Paint documents
-side by side and test one straight stroke per canvas. Capture each window before
-and after the gesture. Run the following check once for each canvas, replacing the
+Add `--shared` to either window check to [share one window](MCP.md#share-one-window).
+Two workers edit separate fields, then draw on separate controls. The test checks
+the intersection of the actual mouse-down intervals, both pointer positions,
+overlap refusals, local frame validity and revocation on resize. The report folder
+contains the two cropped fixture images.
+
+Run `node test/background-desktop.mjs --windows --prepare-focus --shared --real-apps`
+with 7-Zip installed in Program Files. This opens a fresh archive dialog for a
+temporary sample file. Two workers set and verify the archive name and volume size.
+The test closes the dialog without submitting it. Append `--routed` to use OpenCode
+session hooks. Leave focus and the mouse with the test fixture during each run.
+
+Run `node test/background-desktop.mjs --touch --prepare-focus` separately to test
+[paired touch](MCP.md#paired-touch-on-windows) on one native canvas. The fixture
+counts Windows pointer IDs, movement while both are down and both releases. It
+rejects overlapping paths before the countdown and checks that a stale frame
+cannot send another pair.
+
+For an app test, use one disposable document or two windows side by side.
+Draw two straight strokes on white, separated by at least 12 pixels. For one
+canvas, submit the same target and frame with both strokes. Capture each window before
+and after the gesture. Run the following check once per stroke, replacing the
 filenames and window-local endpoints with the ones from that test.
 
 ```powershell
 node test/paint-native.mjs before.png after.png 260 494 770 494
 ```
 
-The check reads two equal-sized PNGs. The path must start on white and span at least
-32 pixels along one axis. At least 95% of its sampled pixels must show ink afterward.
+When the strokes share a canvas, use the same two PNGs for both checks.
+Each path must start on white and span at least 32 pixels along one axis.
+At least 95% of its sampled pixels must show ink afterward.
 Keep the captures local.
 
 ### Compare serial and concurrent reads

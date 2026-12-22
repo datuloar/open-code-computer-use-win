@@ -25,9 +25,9 @@
 
 ## Windows runtime
 
-- [Parallel windows](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#parallel-windows) use a separate --window-team server or parallel=true on OpenCode capacity, bind and sessions. Assign a different inactive window to each worker. Check recommended capacity and verify each edit.
+- [Parallel windows](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#parallel-windows) use a separate --window-team server or parallel=true on OpenCode capacity, bind and sessions. Check recommended capacity. Assign different inactive windows or use area with a distinct native control per worker before writing. Verify each edit.
 
-- [Paired touch](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#paired-touch-on-windows) needs explicit foreground permission and two visible windows. One coordinator calls computer_touch_pair with fresh frames for both paths. Inspect both results before continuing.
+- [Paired touch](https://github.com/datuloar/open-code-computer-use/blob/main/docs/MCP.md#paired-touch-on-windows) needs explicit foreground permission. One coordinator calls computer_touch_pair for one canvas or two windows. On a shared canvas use one target and frame twice, with path boxes at least 12 pixels apart. Inspect both results before continuing.
 
 - [Same-origin links in shared tabs](https://github.com/datuloar/open-code-computer-use/blob/main/docs/BACKGROUND.md#follow-links-without-sharing-again) use computer_background with action follow, target and a hyperlink ref. Literal JavaScript routes and _blank links replace the shared page. Keep target on FOLLOWED and discard the old refs. Stop on a redirect, timeout or revocation. Never execute page code.
 

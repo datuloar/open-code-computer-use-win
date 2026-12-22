@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { humanStopSeconds, sleep } from '../src/backend.js';
 
@@ -18,7 +18,7 @@ function identity(app, close = false) {
   ];
   return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd.join('\n')], {
     windowsHide: true, timeout: 5000, encoding: 'utf8', env: { ...process.env,
-      BENCH_PROCESS: String(app.pid), BENCH_EXE: manager, BENCH_STAMP: app.stamp ?? '', BENCH_WINDOW: app.handle ?? '' },
+      BENCH_PROCESS: String(app.pid), BENCH_EXE: app.exe, BENCH_STAMP: app.stamp ?? '', BENCH_WINDOW: app.handle ?? '' },
   }).trim();
 }
 
@@ -26,14 +26,17 @@ function check() {
   assert.ok(!Number.isFinite(humanStopSeconds()), 'physical ESC stopped the test');
 }
 
-export async function launchManagers(folder, apps) {
-  assert.ok(existsSync(manager), '7-Zip File Manager must be installed under Program Files');
-  for (const prefix of ['forest-', 'sea-']) {
+export async function launchManagers(folder, apps, shared = false) {
+  const exe = shared ? join(manager, '..', '7zG.exe') : manager;
+  assert.ok(existsSync(exe), '7-Zip must be installed under Program Files');
+  for (const prefix of shared ? ['archive-'] : ['forest-', 'sea-']) {
     check();
     const dir = mkdtempSync(join(folder, prefix));
-    const child = spawn(manager, [dir], { stdio: 'ignore' });
+    const name = 'Area-test.7z';
+    if (shared) writeFileSync(join(dir, 'sample.txt'), 'Area test');
+    const child = spawn(exe, shared ? ['-ad', 'a', name, 'sample.txt'] : [dir], { cwd: dir, stdio: 'ignore' });
     child.unref();
-    const app = { child, pid: child.pid, dir };
+    const app = { child, pid: child.pid, dir, exe, name };
     apps.push(app);
     for (let i = 0; i < 10; i++) {
       await sleep(250);

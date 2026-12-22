@@ -43,7 +43,9 @@ test('paired touch validates both local paths before opening the foreground gate
   const a = '110:11:123 ' + 'a'.repeat(24) + ' 120 300 800 301';
   const b = '120:22:456 ' + 'b'.repeat(24) + ' 200 300 440 500';
   assert.deepEqual(spec.cli({ a, b }), ['touch-pair', ...a.split(' '), ...b.split(' ')]);
-  for (const bad of [a, b.replace('120:22:456', 'edge:' + 'c'.repeat(32)), b.replace('500', '32768'),
+  const shared = a.replace('120 300 800 301', '160 330 700 352');
+  assert.deepEqual(spec.cli({ a, b: shared }), ['touch-pair', ...a.split(' '), ...shared.split(' ')]);
+  for (const bad of [a, shared.replace('aaaa', 'ddee'), b.replace('120:22:456', 'edge:' + 'c'.repeat(32)), b.replace('500', '32768'),
     b.replace('440 500', '200 300'), b.replace('440', '-8'), b.replace('200', '1'),
     b.replace('bbbb', '----'), b + ' extra', b.replace('440', '4.4'), '', undefined]) {
     const response = await request('tools/call', { name: 'touch_pair', arguments: { a, b: bad } });

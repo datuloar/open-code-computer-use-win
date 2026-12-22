@@ -2,7 +2,7 @@ namespace OpenCodeCu
 {
 public static class BackgroundAction
 {
-    private static void NonPassword(AutomationElement element)
+    internal static void NonPassword(AutomationElement element)
     {
         object state = element.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty, true);
         if (!(state is bool) || (bool)state)
@@ -94,6 +94,7 @@ public static class BackgroundAction
                     if (ReadField(window, control, edit) != prior)
                         throw new InvalidOperationException("field changed before writing");
                     window.Ready();
+                    if (WindowArea.Current != null) WindowArea.Current.CheckNode(node);
                     if (edit == IntPtr.Zero) Pattern<ValuePattern>(control, ValuePattern.Pattern).SetValue(next);
                     else
                     {
@@ -203,8 +204,10 @@ public static class BackgroundAction
 
     public static string Run(string[] args, bool prepare)
     {
-        if (args.Length != 13) throw new ArgumentException("invalid background request");
+        if (args.Length != 13 && args.Length != 14) throw new ArgumentException("invalid background request");
+        WindowArea.CheckKey(args.Length == 14 ? args[13] : "");
         string action = args[0];
+        if (WindowArea.Current != null) WindowArea.Current.Allow(action);
         int depth = int.Parse(args[6], CultureInfo.InvariantCulture);
         if (depth < 1 || depth > 20) throw new ArgumentException("invalid tree depth");
         BackgroundWindow window = action == "bind"

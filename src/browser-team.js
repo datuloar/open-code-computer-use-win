@@ -201,7 +201,7 @@ export function teamConnection(driver) {
     if (pending.has(id)) return failure(id, -32600, 'Duplicate request id');
     if (method === 'initialize') return success(id, { protocolVersion: '2025-06-18',
       capabilities: { tools: {} }, serverInfo: { name: driver.native ? 'computer-window-team' : 'computer-team', version },
-      instructions: driver.native ? 'Bind one inactive native window per worker. Use distinct sessions and targets. Never use global input. Check changes and stop each worker. Physical Esc stops all.' : instructions });
+      instructions: driver.native ? 'Bind one inactive native window per worker. Use distinct sessions. To share a window, select a separate area per worker before input. Never use global input. Check changes and stop each worker. Physical Esc stops all.' : instructions });
     if (method === 'ping') return success(id, {});
     if (method === 'tools/list') return success(id, { tools: catalog });
     if (method !== 'tools/call') return failure(id, -32601, 'Unknown method');

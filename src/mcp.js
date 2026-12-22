@@ -219,7 +219,7 @@ export const TOOLS = [
   },
   {
     name: 'touch_pair',
-    description: 'Two visible windows, foreground touch. Each string is "target frame x y x y ..." with 2-32 local points. Verify both.',
+    description: 'Two foreground strokes: "target frame x y x y ..." (2-32 local points). One canvas needs the same frame and boxes 12px apart. Verify both.',
     inputSchema: schema({ a: { type: 'string' }, b: { type: 'string' } }, ['a', 'b']),
     gated: true,
     cli: ({ a, b }) => ['touch-pair', ...touchPairArgs(a, b)],

@@ -63,7 +63,7 @@ async function fixture(companion = false, pane) {
     return response;
   }
   const interactive = process.argv.includes('--interactive');
-  if (pane && !companion) return { ...info, send, dir };
+  if (pane && pane !== 'Touch' && !companion) return { ...info, send, dir };
   if (process.argv.includes('--prepare-focus') && !await foreground(send)) {
     const env = { ...process.env, OPENCODE_CU_OWNER: owner, OPENCODE_CU_FIXTURE_PID: String(child.pid) };
     const prepare = (...args) => promisify(execFile)(process.execPath, [join(root, 'src/cli.js'), ...args],
@@ -85,10 +85,11 @@ async function fixture(companion = false, pane) {
 
 let server;
 async function single() {
-  const app = await fixture();
+  const touch = process.argv.includes('--touch');
+  const app = await fixture(false, touch ? 'Touch' : undefined);
   server = spawn(process.execPath, [join(root, 'opencode/mcp.js')], {
     windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, OPENCODE_CU_OWNER: owner,
-      OPENCODE_CU_FIXTURE_PID: String(app.pid), OPENCODE_CU_BACKGROUND_ONLY: '0', OPENCODE_CU_ANNOUNCE_SECONDS: '5' },
+      OPENCODE_CU_FIXTURE_PID: String(app.pid), OPENCODE_CU_BACKGROUND_ONLY: '0', OPENCODE_CU_ANNOUNCE_SECONDS: touch ? '3' : '5' },
   });
   const reader = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
   let id = 0;
@@ -111,6 +112,57 @@ async function single() {
   const target = /^TARGET (\S+)/.exec(tree)?.[1];
   assert.ok(target, tree);
   const bg = (action, extra = {}, refuse) => tool('background', { action, target, ...extra }, refuse);
+  if (touch) {
+    const { x, y, width, height } = await app.send('surface');
+    const before = await bg('capture');
+    let frame = before.text.split(' ')[1];
+    const spec = coords => [target, frame, ...coords].join(' ');
+    const left = [x + 20, y + height - 20, x + Math.floor(width / 4), y + 20,
+      x + Math.floor(width / 2) - 25, y + height - 20];
+    const right = [x + Math.floor(width / 2) + 25, y + 24, x + width - 25, y + height - 25];
+    await tool('touch_pair', { a: spec(left), b: spec(left) }, /separate boxes/);
+    assert.deepEqual((await app.send('touch')).events, [0, 0, 0, 0]);
+    assert.ok(!indicatorIsUp());
+    const started = Date.now();
+    await tool('indicator', { action: 'start' });
+    if (process.argv.includes('--prepare-focus')) await tool('focus', { pid: app.pid });
+    assert.ok(await foreground(app.send), 'test canvas needs focus before touch');
+    frame = (await bg('capture')).text.split(' ')[1];
+    await until(async () => {
+      const current = (await bg('capture')).text.split(' ')[1];
+      const stable = frame === current;
+      frame = current;
+      return stable;
+    }, 3500);
+    const a = spec(left), b = spec(right);
+    const result = await tool('touch_pair', { a, b });
+    assert.ok(Date.now() - started >= 2950);
+    assert.match(result.text, /DELIVERED 2 contacts .*A CHANGED near path .*B CHANGED near path/);
+    const { events } = await app.send('touch');
+    const [starts, peak, moves, ends] = events;
+    assert.deepEqual([starts, peak, ends], [2, 2, 2]);
+    assert.ok(moves >= 2);
+    report.contacts = { starts, peak, moves, ends };
+    pass('one native surface received two concurrent pointer IDs and both releases');
+    const after = await bg('capture');
+    assert.notEqual(after.text.split(' ')[1], frame);
+    writeFileSync(join(folder, 'touch.png'), Buffer.from(after.image, 'base64'));
+    await tool('touch_pair', { a, b }, /touch window changed/);
+    assert.deepEqual((await app.send('touch')).events, events);
+    pass('overlapping paths and stale shared frames refused without another gesture');
+    await app.send('one-pen');
+    frame = (await bg('capture')).text.split(' ')[1];
+    const yMid = y + Math.floor(height / 2);
+    const partial = await tool('touch_pair', {
+      a: spec([x + 25, yMid, x + Math.floor(width / 2) - 25, yMid]),
+      b: spec([x + Math.floor(width / 2) + 25, yMid, x + width - 25, yMid]),
+    });
+    assert.match(partial.text, /A CHANGED near path .*B CHANGED elsewhere only 0\/\d+ samples.*STOP/);
+    await bg('capture');
+    await tool('indicator', { action: 'stop' });
+    pass('ignored second contact reports no local change and warns the coordinator');
+    return;
+  }
   function ref(label, source = tree) {
     const row = source.split('\n').find((line) => line.includes('"' + label + '"') && !line.includes(' disabled'));
     const token = /\[(\d+-\d+-[a-f0-9]{16})\]/.exec(row)?.[1];

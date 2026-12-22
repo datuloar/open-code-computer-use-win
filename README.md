@@ -24,7 +24,7 @@ scripted browser sessions. [Run the demo](#two-agents-on-one-canvas) ·
 [See six sessions on one bar](#run-independent-web-tasks-together)
 
 On Windows, agents can also [work in separate apps](#run-agents-in-separate-windows-apps)
-or [draw in two visible Paint windows](#draw-in-two-visible-paint-windows).
+or [draw together on one canvas](#draw-together-on-one-canvas).
 
 > **Try this with your agent**
 > In the inactive Draft editor, append “Reviewed” to the Notes field. Keep my current
@@ -222,11 +222,18 @@ then open the local address printed in the terminal. [How the demo works](docs/B
 
 ## Run agents in separate Windows apps
 
-Give each OpenCode worker a different inactive window. Ask it to call
+For independent apps, give each OpenCode worker a different inactive window. Ask it to call
 `computer_background` with `{"action":"bind","pid":1234,"parallel":true}` using the
 observed PID. Writes run concurrently. Each agent has a countdown, a coloured pointer
 and a letter from A to F. Add `"label":"Forest","color":"#84E8AB"` to the bind
 request to name a pointer. Keep the windows side by side to see both pointers.
+
+**Two agents in one window.** With v1.12.0 or later on Windows, workers can
+[choose separate fields or canvases](docs/MCP.md#share-one-window) in the same inactive
+window. Each agent calls `area` before writing. Run
+`node test/background-desktop.mjs --windows --prepare-focus --shared` for a live demo.
+Background editing needs separate native controls. For a single drawing surface,
+[use paired touch](#draw-together-on-one-canvas).
 
 With v1.11.0 or later, [window batches](docs/MCP.md#window-batches) run up to eight actions
 in one MCP call. Each worker can copy text between supported fields in its own
@@ -248,6 +255,27 @@ to my desktop** to return. Save and close guest apps before **Finish**.
 Only the visible desktop accepts input. This separates windows within your Windows
 account. Files, permissions, clipboard and sign-in stay shared. Some single-instance
 apps reuse an existing window. [Limits and checks](docs/MCP.md#separate-windows-desktop)
+
+## Draw together on one canvas
+
+With v1.12.0 or later on Windows, two agents can draw on the **same visible canvas**.
+Each agent plans a stroke. One coordinator sends both contacts simultaneously with
+`computer_touch_pair`. The app needs to support drawing with two fingers.
+
+> Open a blank canvas. Have one agent draw mountains on the left and another draw
+> a sailboat on the right. Use the same target and frame for both paths. Send them
+> together and check both sets of marks after each gesture.
+
+Use full desktop mode, keep the canvas in front and leave the mouse free.
+Keep the bounding boxes at least 12 pixels apart. Both contacts share the current
+brush and colour. Test a short pair on a disposable document first. Stop if the
+app zooms, pans or draws only one line.
+
+![The saved Paint drawing shows mountains and trees on the left and a sailboat on the right.](docs/shared-canvas.png)
+
+We verified eight pairs on a single Paint 11.2609.441.0 canvas and inspected the
+saved PNG. The input code uses Windows touch and checks the target under each
+path. [How to coordinate the agents](docs/MCP.md#paired-touch-on-windows)
 
 ## Draw in two visible Paint windows
 

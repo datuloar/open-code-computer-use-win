@@ -80,6 +80,8 @@ public static class UiTree
                 catch (ElementNotAvailableException) { }
             }
         }
+        if (scope != null && WindowArea.Current != null)
+            nodes.RemoveAll(delegate(Node node) { return !WindowArea.Current.Contains(node); });
         if (json) return Json(nodes);
         StringBuilder text = new StringBuilder();
         text.AppendLine("TREE " + Describe(window) + " (" + nodes.Count + " elements, depth " + maxDepth + ")");

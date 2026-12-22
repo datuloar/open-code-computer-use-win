@@ -19,6 +19,9 @@ public sealed class PointerRenderer : IDisposable
     private readonly bool _arrow;
     private readonly string _agent;
     private readonly Color _accent;
+    private readonly WindowArea _area = WindowArea.Current;
+    private readonly bool _compact;
+    private readonly bool _animate;
 
     private float _badgeWidth;
     private PointF _glide;
@@ -29,10 +32,12 @@ public sealed class PointerRenderer : IDisposable
     private bool _leftWasDown;
     private bool _rightWasDown;
 
-    public PointerRenderer(Point cursor, bool arrow, string agent = null)
+    public PointerRenderer(Point cursor, bool arrow, string agent = null, bool paired = false)
     {
         _cursor = cursor;
         _arrow = arrow;
+        _compact = paired || _area != null;
+        _animate = !_compact || Theme.AnimationsEnabled();
         _agent = agent;
         _accent = agent == null ? Theme.FirstAgent : Theme.AgentColor(agent);
         _glide = new PointF(cursor.X, cursor.Y);
@@ -45,11 +50,16 @@ public sealed class PointerRenderer : IDisposable
         bool jumped = Math.Abs(cursor.X - _cursor.X) + Math.Abs(cursor.Y - _cursor.Y) > Size / 3;
         _cursor = cursor;
         _breath += Theme.TickMs / 1000.0;
-        if (jumped) _trail.Clear();
+        if (jumped)
+        {
+            _trail.Clear();
+            _glide = cursor;
+        }
         _glide = new PointF(
             _glide.X + (cursor.X - _glide.X) * GlideFactor,
             _glide.Y + (cursor.Y - _glide.Y) * GlideFactor);
 
+        if (!_animate) return;
         UpdateTrail(moved);
         UpdateClicks(leftDown, rightDown);
     }
@@ -67,23 +77,34 @@ public sealed class PointerRenderer : IDisposable
             if (_agent != null)
             {
                 Rectangle screen = Screen.PrimaryScreen.Bounds;
-                float offset = Theme.Pxf(Theme.DesktopBadgeOffset);
+                float offset = Theme.Pxf(_compact ? Theme.AreaBadgeOffset : Theme.DesktopBadgeOffset);
                 if (_badgeWidth == 0)
                 {
                     _badgeWidth = Theme.Pxf(Theme.CursorBadgeWidth);
                     if (!string.IsNullOrEmpty(Theme.WorkerLabel))
-                        using (Font font = Theme.Strong(9))
+                        using (Font font = Theme.BadgeFont(_compact))
                             _badgeWidth = Math.Min(Theme.Pxf(Theme.WorkerBadgeWidth),
                                 graphics.MeasureString(Theme.BadgeTitle(_agent), font).Width + Theme.Pxf(Theme.WorkerLabelPadding));
                 }
                 float w = _badgeWidth;
-                float h = Theme.Pxf(Theme.CursorBadgeHeight);
-                float x = center.X + (_cursor.X + offset + w >= screen.Right ? -offset - w : offset);
-                float y = center.Y + (_cursor.Y + offset + h >= screen.Bottom ? -offset - h : offset);
-                Theme.AgentBadge(graphics, _agent, _accent, new RectangleF(x, y, w, h));
+                float h = Theme.Pxf(_compact ? Theme.AreaBadgeHeight : Theme.CursorBadgeHeight);
+                Rectangle box = _area == null ? screen : _area.ScreenBounds;
+                float x = center.X + BadgeShift(_cursor.X, box.Left, box.Right, screen.Left, screen.Right, offset, w);
+                if (box.Height < h + offset) box = screen;
+                float y = center.Y + BadgeShift(_cursor.Y, box.Top, box.Bottom, screen.Top, screen.Bottom, offset, h);
+                Theme.AgentBadge(graphics, _agent, _accent, new RectangleF(x, y, w, h), _compact);
             }
         }
         window.Present(_canvas, 255);
+    }
+
+    private static float BadgeShift(int point, int start, int end, int min, int max, float gap, float size)
+    {
+        if (point + gap + size <= end) return gap;
+        if (point - gap - size >= start) return -gap - size;
+        if (end - start >= size)
+            return end - point > point - start ? end - point - size : start - point;
+        return point + gap + size <= max ? gap : Math.Max(min - point, -gap - size);
     }
 
     private void UpdateTrail(bool moved)
@@ -91,7 +112,7 @@ public sealed class PointerRenderer : IDisposable
         if (moved)
         {
             _idleTicks = 0;
-            _trail.Insert(0, _glide);
+            _trail.Insert(0, _compact ? (PointF)_cursor : _glide);
             if (_trail.Count > MaxTrail) _trail.RemoveAt(_trail.Count - 1);
             return;
         }
@@ -126,6 +147,7 @@ public sealed class PointerRenderer : IDisposable
 
     private void DrawTrail(Graphics graphics, PointF center)
     {
+        PointF previous = center;
         for (int index = 1; index < _trail.Count; index++)
         {
             PointF history = _trail[index];
@@ -133,6 +155,18 @@ public sealed class PointerRenderer : IDisposable
                 center.X + (history.X - _cursor.X),
                 center.Y + (history.Y - _cursor.Y));
             double progress = 1.0 - (double)index / _trail.Count;
+            if (_compact)
+            {
+                double strength = (double)(_trail.Count - index) / MaxTrail;
+                using (Pen path = new Pen(Theme.Alpha(_accent, (int)(Theme.AreaTrailAlpha * strength)),
+                    Theme.Pxf(1 + Theme.AreaTrailWidth * strength)))
+                {
+                    path.StartCap = path.EndCap = LineCap.Round;
+                    graphics.DrawLine(path, previous, local);
+                }
+                previous = local;
+                continue;
+            }
             int alpha = (int)(78 * progress * progress);
             if (alpha <= 2) continue;
             float radius = Theme.Pxf(1.4 + 2.4 * progress);
@@ -205,6 +239,19 @@ public sealed class PointerRenderer : IDisposable
         Color accent = _accent;
         using (GraphicsPath arrow = ArrowPath(tip))
         {
+            if (_compact)
+            {
+                using (Pen outline = new Pen(Theme.PanelTop, Theme.Pxf(4)))
+                using (Pen edge = new Pen(Color.White, Theme.Pxf(1.6)))
+                using (SolidBrush fill = new SolidBrush(accent))
+                {
+                    outline.LineJoin = edge.LineJoin = LineJoin.Round;
+                    graphics.DrawPath(outline, arrow);
+                    graphics.FillPath(fill, arrow);
+                    graphics.DrawPath(edge, arrow);
+                }
+                return;
+            }
             float halo = Theme.Pxf(26);
             using (GraphicsPath ring = new GraphicsPath())
             {
@@ -239,7 +286,7 @@ public sealed class PointerRenderer : IDisposable
         }
     }
 
-    private static GraphicsPath ArrowPath(PointF tip)
+    private GraphicsPath ArrowPath(PointF tip)
     {
         float[] unit = new float[]
         {
@@ -251,7 +298,7 @@ public sealed class PointerRenderer : IDisposable
             6.9f, 12.2f,
             11.6f, 12.0f,
         };
-        float scale = Theme.Pxf(ArrowScale);
+        float scale = Theme.Pxf(_compact ? Theme.AreaArrowScale : ArrowScale);
         PointF[] points = new PointF[unit.Length / 2];
         for (int index = 0; index < points.Length; index++)
         {

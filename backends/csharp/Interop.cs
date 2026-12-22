@@ -8,6 +8,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Globalization;
 using System.IO.Pipes;
+using System.IO.MemoryMappedFiles;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Runtime.InteropServices;
@@ -193,6 +194,9 @@ public static class Native
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool SystemParametersInfo(uint action, uint param, IntPtr data, uint winIni);
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    public static extern bool ReadSystemFlag(uint action, uint param, out int data, uint winIni);
 
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr hWnd);

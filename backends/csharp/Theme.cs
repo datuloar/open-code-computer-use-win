@@ -29,6 +29,17 @@ public static class Theme
     public const int WorkspacePadding = 8;
     public const int WorkerBadgeWidth = 144;
     public const int WorkerLabelPadding = 12;
+    public const double AreaArrowScale = 1.24;
+    public const int AreaBadgeOffset = 19;
+    public const int AreaBadgeHeight = 23;
+    public const int AreaTrailWidth = 4;
+    public const int AreaTrailAlpha = 184;
+
+    public static bool AnimationsEnabled()
+    {
+        int enabled;
+        return Native.ReadSystemFlag(0x1042, 0, out enabled, 0) && enabled != 0;
+    }
 
     public static void SetWorkerStyle(string label, string color)
     {
@@ -201,12 +212,18 @@ public static class Theme
         return n <= 0.04045 ? n / 12.92 : Math.Pow((n + 0.055) / 1.055, 2.4);
     }
 
-    public static void AgentBadge(Graphics g, string agent, Color accent, RectangleF tag)
+    public static Font BadgeFont(bool compact)
+    {
+        if (!compact) return Strong(9);
+        return new Font("Segoe UI", 10f * ScaleFactor, FontStyle.Bold, GraphicsUnit.Point);
+    }
+
+    public static void AgentBadge(Graphics g, string agent, Color accent, RectangleF tag, bool compact = false)
     {
         using (GraphicsPath badge = Theme.Pill(tag, Theme.Pxf(Theme.CursorBadgeRadius)))
         using (SolidBrush fill = new SolidBrush(accent))
         using (Pen border = new Pen(Theme.PanelTop, Theme.Pxf(1.3)))
-        using (Font font = Theme.Strong(9))
+        using (Font font = BadgeFont(compact))
         using (StringFormat format = new StringFormat())
         {
             g.FillPath(fill, badge);
@@ -215,7 +232,10 @@ public static class Theme
             double luminance = 0.2126 * Linear(accent.R) + 0.7152 * Linear(accent.G) + 0.0722 * Linear(accent.B);
             format.Trimming = StringTrimming.EllipsisCharacter;
             format.FormatFlags = StringFormatFlags.NoWrap;
+            CompositingQuality quality = g.CompositingQuality;
+            if (compact) g.CompositingQuality = CompositingQuality.AssumeLinear;
             g.DrawString(BadgeTitle(agent), font, luminance < 0.179 ? Brushes.White : Brushes.Black, tag, format);
+            g.CompositingQuality = quality;
         }
     }
 
